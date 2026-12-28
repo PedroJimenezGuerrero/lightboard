@@ -13,8 +13,8 @@ class HostActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        first = EditText(this).apply { id = 1 }
-        second = EditText(this).apply { id = 2 }
+        first = EditText(this)
+        second = EditText(this)
         setContentView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.TOP

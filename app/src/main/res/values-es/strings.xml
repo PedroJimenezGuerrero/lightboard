@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setup_title">Configura LightBoard</string>
+    <string name="setup_enable_body">Activa LightBoard en los ajustes del teclado. Android avisará de que un teclado puede recopilar lo que escribes. LightBoard no tiene permiso de internet, así que no puede enviar nada.</string>
+    <string name="setup_enable_button">Abrir ajustes del teclado</string>
+    <string name="setup_select_body">Ahora elige LightBoard como teclado actual.</string>
+    <string name="setup_select_button">Elegir teclado</string>
+    <string name="setup_done_body">LightBoard está listo. Pruébalo aquí:</string>
+    <string name="setup_try_label">Campo de texto</string>
+</resources>

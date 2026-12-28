@@ -1,4 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name" translatable="false">LightBoard</string>
+    <string name="setup_title">Set up LightBoard</string>
+    <string name="setup_enable_body">Turn on LightBoard in the keyboard settings. Android will warn that a keyboard can collect what you type. LightBoard has no internet permission, so it cannot send anything.</string>
+    <string name="setup_enable_button">Open keyboard settings</string>
+    <string name="setup_select_body">Now choose LightBoard as your current keyboard.</string>
+    <string name="setup_select_button">Choose keyboard</string>
+    <string name="setup_done_body">LightBoard is ready. Try it here:</string>
+    <string name="setup_try_label">Text field</string>
 </resources>

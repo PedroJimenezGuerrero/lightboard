@@ -48,6 +48,7 @@ class LightBoardServiceTest {
 
     @After fun restoreKeyboard() {
         previousIme?.let { shell("ime set $it") }
+        target.getSharedPreferences("lightboard", Context.MODE_PRIVATE).edit().clear().commit()
     }
 
     /** Top and height of the keyboard window, taken from the IME insets of the host screen. */
@@ -125,6 +126,7 @@ class LightBoardServiceTest {
             focus(scenario) { it.first }
             keyboardWindow(scenario)
             for (letter in listOf("h", "o", "l", "a")) tap(scenario, KeyAction.Text(letter))
+            scenario.onActivity { it.second.setText("untouched"); it.second.setSelection(9) }
             val (x, y) = keyCenter(scenario, KeyAction.Delete)
             val start = SystemClock.uptimeMillis()
             instrumentation.sendPointerSync(MotionEvent.obtain(start, start, MotionEvent.ACTION_DOWN, x.toFloat(), y.toFloat(), 0))
@@ -134,7 +136,7 @@ class LightBoardServiceTest {
             val end = SystemClock.uptimeMillis()
             instrumentation.sendPointerSync(MotionEvent.obtain(start, end, MotionEvent.ACTION_UP, x.toFloat(), y.toFloat(), 0))
             Thread.sleep(300)
-            assertEquals("", text(scenario) { it.second })
+            assertEquals("untouched", text(scenario) { it.second })
             assertTrue(text(scenario) { it.first }.length < 4)
         }
     }
