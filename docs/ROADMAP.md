@@ -1,6 +1,6 @@
 # LightBoard: plan de desarrollo
 
-Fecha: 2026-12-28. Estado: pendiente de aprobación.
+Fecha: 2026-12-28. Estado: aprobado el 2026-12-28.
 
 ## Meta
 
