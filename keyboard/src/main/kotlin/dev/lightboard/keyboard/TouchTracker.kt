@@ -33,8 +33,14 @@ class TouchTracker(private val scheduler: Scheduler, private val listener: Liste
         val geometry = geometry ?: return
         release(pointerId, emit = false)
         // Fast typing overlaps fingers: whatever is pending goes out first, to keep the order.
-        pointers.values.forEach(::flush)
-        val pointer = Pointer(geometry.keyAt(x, y))
+        // A copy, because an action may switch the layout and cancel every finger.
+        pointers.values.toList().forEach(::flush)
+        val pointer = Pointer(geometry.keyAt(x, y)) // the layout the user was looking at
+        if (pointer.key.key.action is KeyAction.SwitchPage) {
+            // On press, so the next finger already lands on the new page.
+            listener.onAction(pointer.key.key.action)
+            return
+        }
         pointers[pointerId] = pointer
         notifyPressed()
         when (pointer.key.key.action) {
@@ -89,7 +95,9 @@ class TouchTracker(private val scheduler: Scheduler, private val listener: Liste
     }
 
     private fun flush(pointer: Pointer) {
-        if (pointer.done || !pointer.key.isTyping()) return
+        val action = pointer.key.key.action
+        val pending = pointer.key.isTyping() || action == KeyAction.Enter || action == KeyAction.NextLanguage
+        if (pointer.done || !pending) return
         pointer.timer?.cancel()
         commit(pointer)
         if (pointer.popup != null) {

@@ -3,9 +3,12 @@ package dev.lightboard.ime
 import android.content.Context
 import android.os.SystemClock
 import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
 import android.os.ParcelFileDescriptor
 import android.provider.Settings
 import android.view.inputmethod.InputMethodManager
+import android.view.inspector.WindowInspector
 import android.widget.EditText
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -14,6 +17,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.lightboard.keyboard.KeyAction
 import dev.lightboard.keyboard.KeyboardGeometry
+import dev.lightboard.keyboard.KeyboardView
 import dev.lightboard.keyboard.Page
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -138,6 +142,56 @@ class LightBoardServiceTest {
             Thread.sleep(300)
             assertEquals("untouched", text(scenario) { it.second })
             assertTrue(text(scenario) { it.first }.length < 4)
+        }
+    }
+
+    @Test fun capsLockSurvivesAnInputRestart() {
+        ActivityScenario.launch(HostActivity::class.java).use { scenario ->
+            focus(scenario) { it.first }
+            keyboardWindow(scenario)
+            Thread.sleep(500)
+            tap(scenario, KeyAction.Shift); tap(scenario, KeyAction.Shift)
+            tap(scenario, KeyAction.Text("a"))
+            scenario.onActivity { it.getSystemService(InputMethodManager::class.java).restartInput(it.first) }
+            Thread.sleep(500)
+            tap(scenario, KeyAction.Text("a"))
+            Thread.sleep(300)
+            assertEquals("AA", text(scenario) { it.first })
+        }
+    }
+
+    /** Four full-height rows above the navigation bar. */
+    private fun assertKeyboardFits(scenario: ActivityScenario<HostActivity>, moment: String) {
+        focus(scenario) { it.first }
+        keyboardWindow(scenario)
+        Thread.sleep(700)
+        scenario.onActivity { activity ->
+            val view = WindowInspector.getGlobalWindowViews().firstNotNullOf(::findKeyboard)
+            val bar = ViewCompat.getRootWindowInsets(activity.window.decorView)!!
+                .getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
+            assertTrue("$moment: padding ${view.paddingBottom}, bar $bar", view.paddingBottom >= bar)
+            val row = (54 * activity.resources.displayMetrics.density).toInt()
+            assertEquals("$moment: rows", 4 * row, view.height - view.paddingBottom)
+        }
+    }
+
+    private fun findKeyboard(view: View): KeyboardView? = when (view) {
+        is KeyboardView -> view.takeIf { it.isShown }
+        is ViewGroup -> (0 until view.childCount).firstNotNullOfOrNull { findKeyboard(view.getChildAt(it)) }
+        else -> null
+    }
+
+    @Test fun keyboardFitsAfterThemeChanges() {
+        val night = shell("cmd uimode night").trim().substringAfterLast(' ')
+        try {
+            ActivityScenario.launch(HostActivity::class.java).use { assertKeyboardFits(it, "first show") }
+            for (mode in listOf("no", "yes")) {
+                shell("cmd uimode night $mode")
+                Thread.sleep(1000)
+                ActivityScenario.launch(HostActivity::class.java).use { assertKeyboardFits(it, "night $mode") }
+            }
+        } finally {
+            shell("cmd uimode night $night")
         }
     }
 }

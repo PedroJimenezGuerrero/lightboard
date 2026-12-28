@@ -22,7 +22,9 @@ class LayoutRepository(private val assets: AssetManager) {
             Page.NUMBER -> "number"
             Page.PHONE -> "phone"
         }
-        val layout = LayoutParser.parse(name, read("layouts/$name.txt"), popupsFor(language))
+        // Number fields reject the letter options: a slow press on "." would type "?" and be lost.
+        val popups = if (page == Page.NUMBER || page == Page.PHONE) emptyMap() else popupsFor(language)
+        val layout = LayoutParser.parse(name, read("layouts/$name.txt"), popups)
         if (page != Page.LETTERS) return layout
         return when (field) {
             FieldKind.EMAIL -> layout.replacingText(",", "@")

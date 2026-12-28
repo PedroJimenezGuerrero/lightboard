@@ -121,4 +121,23 @@ class TouchTrackerTest {
         down(0, KeyAction.Space); down(1, "o"); up(1, "o"); up(0, KeyAction.Space)
         assertEquals(listOf(KeyAction.Space, Text("o")), actions)
     }
+
+    @Test fun pageKeyActsOnPressSoTheNextFingerIsNotLost() {
+        val symbols = KeyboardGeometry(LayoutParser.parse("s", "1 2 3"), 1000f, 400f)
+        onTyped = { if (actions.last() is KeyAction.SwitchPage) tracker.geometry = symbols }
+        val page = KeyAction.SwitchPage(Page.SYMBOLS)
+        down(0, page); tracker.down(1, 10f, 10f); up(0, page); tracker.up(1, 10f, 10f)
+        assertEquals(listOf(page, Text("1")), actions)
+    }
+
+    @Test fun enterGoesOutBeforeTheNextFinger() {
+        down(0, KeyAction.Enter); down(1, "b"); up(1, "b"); up(0, KeyAction.Enter)
+        assertEquals(listOf(KeyAction.Enter, Text("b")), actions)
+    }
+
+    @Test fun languageKeyDoesNotLoseTheNextFinger() {
+        onTyped = { if (actions.last() == NextLanguage) tracker.geometry = KeyboardGeometry(geometry.layout, 1000f, 401f) }
+        down(0, NextLanguage); down(1, "b"); up(0, NextLanguage); up(1, "b")
+        assertEquals(listOf(NextLanguage, Text("b")), actions)
+    }
 }

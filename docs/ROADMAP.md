@@ -56,7 +56,10 @@ Tamaño relativo: S < M < L < XL.
 Diseño: [fase 1](superpowers/specs/2026-12-28-fase-1-teclado-es-en-design.md). Las versiones 0.1 a 0.5 lo cubren entero.
 
 ### 0.1: Se puede escribir
-- Proyecto Android con los módulos `app`, `keyboard` y `engine`, y compilación y pruebas automáticas.
+
+Estado: implementada, pendiente de la prueba manual y de publicar.
+
+- Proyecto Android con los módulos `app` y `keyboard`, y compilación y pruebas automáticas.
 - Prueba de que no hay permiso de internet; copia de seguridad desactivada.
 - Teclas dibujadas en Canvas, con varios dedos a la vez para no perder pulsaciones al escribir rápido.
 - QWERTY español e inglés definidos como datos; páginas de símbolos.
@@ -78,7 +81,7 @@ Diseño: [fase 1](superpowers/specs/2026-12-28-fase-1-teclado-es-en-design.md). 
 
 ### 0.3: Sugerencias y autocorrección
 - **Primero:** elegir los diccionarios (véase Riesgos).
-- `dictionary-tool`, formato binario compacto y carga sin bloquear la interfaz.
+- Módulo `engine` (Kotlin puro) y `dictionary-tool`, formato binario compacto y carga sin bloquear la interfaz.
 - Búsqueda tolerante a errores según la posición de cada toque y la geometría de las teclas.
 - Corrección de acentos en español; barra de tres candidatos; deshacer la corrección al borrar.
 - Conjunto fijo de errores de tecleo por idioma para medir la calidad.
@@ -161,6 +164,7 @@ Requiere su propio diseño antes de la 0.9.
 ### 1.0: Calidad y publicación
 - Repaso función por función frente a Gboard; lo que falte se corrige o se documenta.
 - Revisión de rendimiento, memoria, batería, accesibilidad y seguridad.
+- Disponible antes del primer desbloqueo tras reiniciar (Direct Boot).
 - Compilación firmada y reproducible, política de privacidad y ficha de la app.
 - Canal de publicación (GitHub, F-Droid o Play) y verificación de desarrolladores de Google, según su estado entonces.
 

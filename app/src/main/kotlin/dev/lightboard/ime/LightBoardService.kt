@@ -8,6 +8,7 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.inputmethodservice.InputMethodService
 import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import dev.lightboard.keyboard.KeyAction
 import dev.lightboard.keyboard.KeyboardTheme
@@ -20,6 +21,7 @@ class LightBoardService : InputMethodService() {
     private lateinit var controller: InputController
     private var keyboard: KeyboardView? = null
     private var savedLanguage: Language? = null
+    private var currentField: Triple<Int, Int, Int>? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -46,7 +48,11 @@ class LightBoardService : InputMethodService() {
         }
         // The keys stay clear of the navigation bar, which sits below the keyboard.
         ViewCompat.setOnApplyWindowInsetsListener(view) { v, insets ->
-            v.setPadding(0, 0, 0, insets.getInsets(WindowInsetsCompat.Type.systemBars()).bottom)
+            val bottom = insets.getInsets(WindowInsetsCompat.Type.systemBars()).bottom
+            if (v.paddingBottom != bottom) {
+                v.setPadding(0, 0, 0, bottom)
+                v.post { v.requestLayout() } // insets can arrive mid-layout, when a request is dropped
+            }
             insets
         }
         keyboard = view
@@ -56,7 +62,13 @@ class LightBoardService : InputMethodService() {
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         val input = info ?: return
-        controller.startInput(fieldKind(input.inputType), enterKind(input.imeOptions, input.inputType))
+        // Apps restart input on the same field when they rewrite its text; shift and page must survive.
+        val field = Triple(input.inputType, input.imeOptions, input.fieldId)
+        if (!restarting || field != currentField) {
+            currentField = field
+            keyboard?.cancelTouches()
+            controller.startInput(fieldKind(input.inputType), enterKind(input.imeOptions, input.inputType))
+        }
         render(controller.state)
     }
 
@@ -87,7 +99,7 @@ class LightBoardService : InputMethodService() {
 
     private fun render(state: KeyboardState) {
         val view = keyboard ?: return
-        val night = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
+        val dark = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
             Configuration.UI_MODE_NIGHT_YES
         view.render(
             repository.get(state.language, state.page, state.field),
@@ -95,8 +107,10 @@ class LightBoardService : InputMethodService() {
             state.enter,
             state.language.displayName,
             Locale.forLanguageTag(state.language.tag),
-            if (night) KeyboardTheme.DARK else KeyboardTheme.LIGHT,
+            if (dark) KeyboardTheme.DARK else KeyboardTheme.LIGHT,
         )
+        // The system draws its own buttons under the keys; without this they are white on white.
+        window.window?.let { WindowCompat.getInsetsController(it, it.decorView).isAppearanceLightNavigationBars = !dark }
     }
 
     private fun showPicker() {

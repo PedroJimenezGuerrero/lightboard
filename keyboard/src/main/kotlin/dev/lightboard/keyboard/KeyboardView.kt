@@ -235,6 +235,11 @@ class KeyboardView(context: Context) : View(context) {
         return true
     }
 
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        requestApplyInsets() // not automatic for a view added to a window that is already showing
+    }
+
     override fun onDetachedFromWindow() {
         cancelTouches()
         super.onDetachedFromWindow()
