@@ -36,7 +36,7 @@ class LightBoardServiceTest {
     private val ime = "dev.lightboard.ime/.LightBoardService"
     private var previousIme: String? = null
     private val prefs = target.getSharedPreferences("lightboard", Context.MODE_PRIVATE)
-    private var previousLanguage: String? = null
+    private var previousPrefs: Map<String, *> = emptyMap<String, Any>()
 
     private fun shell(command: String): String =
         ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command))
@@ -46,8 +46,9 @@ class LightBoardServiceTest {
         // Settings are read back by the assertions below; this only prepares them.
         previousIme = Settings.Secure.getString(target.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
         // English letters, so the taps below land on the keys this test expects.
-        previousLanguage = prefs.getString("language", null)
-        prefs.edit().putString("language", "en").commit()
+        previousPrefs = HashMap(prefs.all)
+        // The owner may have LightBoard set up differently; the tests expect the defaults.
+        prefs.edit().clear().putString("language", "en").commit()
         // The system registers a freshly installed IME a moment later; wait for it.
         val deadline = System.currentTimeMillis() + 15_000
         while (!shell("ime list -a -s").contains(ime) && System.currentTimeMillis() < deadline) Thread.sleep(300)
@@ -58,7 +59,13 @@ class LightBoardServiceTest {
 
     @After fun restoreKeyboard() {
         previousIme?.let { shell("ime set $it") }
-        prefs.edit().putString("language", previousLanguage).commit() // null removes it
+        val edit = prefs.edit().clear()
+        for ((key, value) in previousPrefs) when (value) {
+            is String -> edit.putString(key, value)
+            is Boolean -> edit.putBoolean(key, value)
+            is Int -> edit.putInt(key, value)
+        }
+        edit.commit()
     }
 
     /** Top and height of the keyboard window, taken from the IME insets of the host screen. */
@@ -280,5 +287,21 @@ class LightBoardServiceTest {
         assertEquals(listOf("t", "h"), previewsWhilePressing(InputType.TYPE_CLASS_TEXT))
         assertEquals(listOf(null, null), previewsWhilePressing(
             InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD))
+    }
+
+    @Test fun themeChoiceAppliesTheNextTimeTheKeyboardOpens() {
+        for (mode in listOf(ThemeMode.LIGHT, ThemeMode.DARK)) {
+            val chosen = Preferences(theme = mode, keyBorders = false)
+            PreferenceStore(prefs).save(chosen)
+            ActivityScenario.launch(HostActivity::class.java).use { scenario ->
+                focus(scenario) { it.first }
+                keyboardWindow(scenario)
+                Thread.sleep(300)
+                scenario.onActivity {
+                    val view = WindowInspector.getGlobalWindowViews().firstNotNullOf(::findKeyboard)
+                    assertEquals(keyboardTheme(target, chosen, mode == ThemeMode.DARK), view.theme)
+                }
+            }
+        }
     }
 }

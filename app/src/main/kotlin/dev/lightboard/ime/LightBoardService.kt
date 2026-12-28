@@ -7,6 +7,7 @@ import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.inputmethodservice.InputMethodService
+import androidx.core.graphics.ColorUtils
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -18,6 +19,9 @@ import java.util.Locale
 
 class LightBoardService : InputMethodService() {
     private lateinit var prefs: SharedPreferences
+    private lateinit var store: PreferenceStore
+    private lateinit var theme: KeyboardTheme
+    private var preferences = Preferences()
     private lateinit var repository: LayoutRepository
     private lateinit var controller: InputController
     private var keyboard: KeyboardView? = null
@@ -27,6 +31,8 @@ class LightBoardService : InputMethodService() {
     override fun onCreate() {
         super.onCreate()
         prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        store = PreferenceStore(prefs)
+        loadPreferences()
         repository = LayoutRepository(assets)
         val stored = prefs.getString(KEY_LANGUAGE, null)?.let { tag -> Language.entries.firstOrNull { it.tag == tag } }
         val initial = stored ?: if (Locale.getDefault().language == "es") Language.ES else Language.EN
@@ -62,6 +68,7 @@ class LightBoardService : InputMethodService() {
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        loadPreferences()
         val input = info ?: return
         // Apps restart input on the same field when they rewrite its text; shift and page must survive.
         val field = Triple(input.inputType, input.imeOptions, input.fieldId)
@@ -87,7 +94,14 @@ class LightBoardService : InputMethodService() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        loadPreferences() // the system may have switched between light and dark
         render(controller.state)
+    }
+
+    private fun loadPreferences() {
+        preferences = store.load()
+        val night = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+        theme = keyboardTheme(this, preferences, night == Configuration.UI_MODE_NIGHT_YES)
     }
 
     private fun onStateChanged(state: KeyboardState) {
@@ -100,10 +114,10 @@ class LightBoardService : InputMethodService() {
 
     private fun render(state: KeyboardState) {
         val view = keyboard ?: return
-        val dark = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
-            Configuration.UI_MODE_NIGHT_YES
+        view.feedback.vibrate = preferences.vibrate
+        view.feedback.sound = preferences.sound
         // The number pads have keys big enough to see around the finger.
-        view.previewEnabled = !isPassword(currentInputEditorInfo?.inputType ?: 0) &&
+        view.previewEnabled = preferences.preview && !isPassword(currentInputEditorInfo?.inputType ?: 0) &&
             state.page != Page.NUMBER && state.page != Page.PHONE
         view.render(
             repository.get(state.language, state.page, state.field),
@@ -111,10 +125,11 @@ class LightBoardService : InputMethodService() {
             state.enter,
             state.language.displayName,
             Locale.forLanguageTag(state.language.tag),
-            if (dark) KeyboardTheme.DARK else KeyboardTheme.LIGHT,
+            theme,
         )
         // The system draws its own buttons under the keys; without this they are white on white.
-        window.window?.let { WindowCompat.getInsetsController(it, it.decorView).isAppearanceLightNavigationBars = !dark }
+        val lightBar = ColorUtils.calculateLuminance(theme.background) > 0.5
+        window.window?.let { WindowCompat.getInsetsController(it, it.decorView).isAppearanceLightNavigationBars = lightBar }
     }
 
     private fun showPicker() {

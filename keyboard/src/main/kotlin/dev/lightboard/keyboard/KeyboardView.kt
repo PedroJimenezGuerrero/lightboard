@@ -41,7 +41,8 @@ class KeyboardView(context: Context) : View(context) {
     private var enter = EnterKind.NEW_LINE
     private var spaceLabel = ""
     private var locale = Locale.ROOT
-    private var theme = KeyboardTheme.LIGHT
+    var theme = KeyboardTheme.LIGHT
+        private set
 
     private var geometry: KeyboardGeometry? = null
     private var pressed = emptySet<PlacedKey>()
@@ -194,9 +195,12 @@ class KeyboardView(context: Context) : View(context) {
                 action is KeyAction.Text || action == KeyAction.Space -> theme.key
                 else -> theme.specialKey
             }
-            canvas.drawRoundRect(rect, radius, radius, paint)
+            // Without borders only the keys that frame the bottom row keep their shape.
+            val framed = theme.borders || placed in pressed ||
+                action == KeyAction.Space || action == KeyAction.Enter || action is KeyAction.SwitchPage
+            if (framed) canvas.drawRoundRect(rect, radius, radius, paint)
 
-            val color = if (action == KeyAction.Enter) theme.onAccent else theme.text
+            val color = if (action == KeyAction.Enter && placed !in pressed) theme.onAccent else theme.text
             val label = labels[i]
             if (label != null) {
                 paint.color = if (action == KeyAction.Space) theme.hint else color

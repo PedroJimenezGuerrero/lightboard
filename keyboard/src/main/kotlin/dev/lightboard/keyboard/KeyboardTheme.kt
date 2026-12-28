@@ -9,6 +9,7 @@ data class KeyboardTheme(
     val text: Int,
     val hint: Int,
     val onAccent: Int,
+    val borders: Boolean = true,
 ) {
     companion object {
         private fun rgb(hex: Long) = (0xFF000000 or hex).toInt()
