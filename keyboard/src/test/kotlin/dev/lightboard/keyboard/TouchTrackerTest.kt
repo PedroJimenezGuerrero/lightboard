@@ -13,11 +13,15 @@ class TouchTrackerTest {
     private val actions = mutableListOf<KeyAction>()
     private val shiftEvents = mutableListOf<String>()
     private var popup: PopupModel? = null
+    private var onTyped = {}
     private var pressed = emptySet<PlacedKey>()
 
     private val listener = object : TouchTracker.Listener {
         override fun onPressedKeysChanged(keys: Set<PlacedKey>) { pressed = keys }
-        override fun onAction(action: KeyAction) { actions.add(action) }
+        override fun onAction(action: KeyAction) {
+            actions.add(action)
+            onTyped()
+        }
         override fun onShiftDown() { shiftEvents.add("down") }
         override fun onShiftUp() { shiftEvents.add("up") }
         override fun onPopupChanged(key: PlacedKey?, popup: PopupModel?, selected: Int) {
@@ -109,5 +113,12 @@ class TouchTrackerTest {
     @Test fun upForUnknownPointerIsIgnored() {
         tracker.up(7, 1f, 1f)
         assertEquals(emptyList<KeyAction>(), actions)
+    }
+
+    @Test fun layoutSwitchWhileFlushingKeepsTheNewFinger() {
+        val next = KeyboardGeometry(LayoutParser.parse("n", "z"), 1000f, 400f)
+        onTyped = { if (actions.size == 1) tracker.geometry = next }
+        down(0, KeyAction.Space); down(1, "o"); up(1, "o"); up(0, KeyAction.Space)
+        assertEquals(listOf(KeyAction.Space, Text("o")), actions)
     }
 }
