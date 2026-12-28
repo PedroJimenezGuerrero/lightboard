@@ -164,6 +164,7 @@ Requiere su propio diseño antes de la 0.9.
 ### 1.0: Calidad y publicación
 - Repaso función por función frente a Gboard; lo que falte se corrige o se documenta.
 - Revisión de rendimiento, memoria, batería, accesibilidad y seguridad.
+- Disponible antes del primer desbloqueo tras reiniciar (Direct Boot).
 - Compilación firmada y reproducible, política de privacidad y ficha de la app.
 - Canal de publicación (GitHub, F-Droid o Play) y verificación de desarrolladores de Google, según su estado entonces.
 

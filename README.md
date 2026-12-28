@@ -28,8 +28,15 @@ Requiere JDK 17 y el SDK de Android con la plataforma 37.0.
 
 ```sh
 ./gradlew check assembleDebug       # pruebas, lint y APK
-./gradlew connectedDebugAndroidTest # pruebas en un teléfono desbloqueado
+
+# pruebas en un teléfono desbloqueado
+./gradlew assembleDebugAndroidTest
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+adb install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+adb shell am instrument -w dev.lightboard.ime.test/androidx.test.runner.AndroidJUnitRunner
 ```
+
+No uses `connectedDebugAndroidTest` en tu teléfono habitual: desinstala LightBoard al terminar.
 
 El APK queda en `app/build/outputs/apk/debug/`. Las pruebas en teléfono cambian de teclado unos segundos y luego restauran el tuyo.
 
