@@ -1,0 +1,247 @@
+package dev.lightboard.keyboard
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.drawable.Drawable
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.widget.PopupWindow
+import java.util.Locale
+
+/** Draws one keyboard page and reports what the fingers do. Bottom padding is left empty. */
+class KeyboardView(context: Context) : View(context) {
+    interface Listener {
+        fun onAction(action: KeyAction)
+        fun onShiftDown(timeMs: Long)
+        fun onShiftUp()
+    }
+
+    var listener: Listener? = null
+
+    private var layout: KeyboardLayout? = null
+    private var shift = ShiftState.OFF
+    private var enter = EnterKind.NEW_LINE
+    private var spaceLabel = ""
+    private var locale = Locale.ROOT
+    private var theme = KeyboardTheme.LIGHT
+
+    private var geometry: KeyboardGeometry? = null
+    private var pressed = emptySet<PlacedKey>()
+    // Computed outside onDraw, which must not allocate.
+    private var labels = emptyArray<String?>()
+    private var hints = emptyArray<String?>()
+
+    private val density = resources.displayMetrics.density
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val rect = RectF()
+    private val icons = HashMap<Int, Drawable>()
+
+    private val popupView = PopupView(context)
+    private val popupWindow = PopupWindow(popupView).apply {
+        isClippingEnabled = false // the first row's options sit above the keyboard
+        isTouchable = false
+    }
+
+    private val handler = Handler(Looper.getMainLooper())
+    private val scheduler = Scheduler { delayMs, block ->
+        val task = Runnable { block() }
+        handler.postDelayed(task, delayMs)
+        Cancellable { handler.removeCallbacks(task) }
+    }
+
+    private val tracker = TouchTracker(scheduler, object : TouchTracker.Listener {
+        override fun onPressedKeysChanged(keys: Set<PlacedKey>) {
+            pressed = keys
+            invalidate()
+        }
+
+        override fun onAction(action: KeyAction) {
+            listener?.onAction(
+                if (action is KeyAction.Text) KeyAction.Text(action.value.shifted(shift, locale)) else action)
+        }
+
+        override fun onShiftDown() {
+            listener?.onShiftDown(SystemClock.uptimeMillis())
+        }
+
+        override fun onShiftUp() {
+            listener?.onShiftUp()
+        }
+
+        override fun onPopupChanged(key: PlacedKey?, popup: PopupModel?, selected: Int) {
+            if (key == null || popup == null) popupWindow.dismiss() else showPopup(key, popup, selected)
+        }
+    })
+
+    fun render(
+        layout: KeyboardLayout, shift: ShiftState, enter: EnterKind, spaceLabel: String,
+        locale: Locale, theme: KeyboardTheme,
+    ) {
+        val layoutChanged = layout != this.layout
+        val rowsChanged = layout.rows.size != this.layout?.rows?.size
+        this.layout = layout
+        this.shift = shift
+        this.enter = enter
+        this.spaceLabel = spaceLabel
+        this.locale = locale
+        this.theme = theme
+        // Rebuilding the geometry cancels the fingers, so shift alone must not do it.
+        if (layoutChanged) buildGeometry() else buildLabels()
+        if (rowsChanged) requestLayout()
+        invalidate()
+    }
+
+    fun cancelTouches() = tracker.cancelAll()
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val rows = (layout?.rows?.size ?: 4) * (ROW_DP * density).toInt()
+        val wanted = minOf(rows, resources.displayMetrics.heightPixels / 2) + paddingBottom
+        setMeasuredDimension(
+            MeasureSpec.getSize(widthMeasureSpec), resolveSize(wanted, heightMeasureSpec))
+    }
+
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        val current = geometry
+        if (current == null || current.width != width.toFloat() ||
+            current.height != (height - paddingBottom).toFloat()) buildGeometry()
+    }
+
+    private fun buildGeometry() {
+        val layout = layout ?: return
+        if (width == 0 || height <= paddingBottom) return
+        val new = KeyboardGeometry(layout, width.toFloat(), (height - paddingBottom).toFloat())
+        geometry = new
+        pressed = emptySet()
+        buildLabels()
+        tracker.geometry = new
+    }
+
+    private fun buildLabels() {
+        val keys = geometry?.keys ?: return
+        labels = Array(keys.size) { i ->
+            when (val action = keys[i].key.action) {
+                is KeyAction.Text -> action.value.shifted(shift, locale)
+                KeyAction.Space -> spaceLabel
+                is KeyAction.SwitchPage -> when (action.page) {
+                    Page.SYMBOLS -> "?123"
+                    Page.SYMBOLS_SHIFT -> "=\\<"
+                    else -> "ABC"
+                }
+                else -> null
+            }
+        }
+        hints = Array(keys.size) { i -> keys[i].key.popups.firstOrNull { it.length == 1 && it[0].isDigit() } }
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        canvas.drawColor(theme.background)
+        val keys = geometry?.keys ?: return
+        val gap = GAP_DP * density
+        val radius = 6 * density
+        for (i in keys.indices) {
+            val placed = keys[i]
+            val action = placed.key.action
+            rect.set(placed.left + gap, placed.top + gap, placed.right - gap, placed.bottom - gap)
+            paint.color = when {
+                placed in pressed -> theme.pressedKey
+                action == KeyAction.Enter -> theme.accent
+                action is KeyAction.Text || action == KeyAction.Space -> theme.key
+                else -> theme.specialKey
+            }
+            canvas.drawRoundRect(rect, radius, radius, paint)
+
+            val color = if (action == KeyAction.Enter) theme.onAccent else theme.text
+            val label = labels[i]
+            if (label != null) {
+                paint.color = if (action == KeyAction.Space) theme.hint else color
+                paint.textAlign = Paint.Align.CENTER
+                paint.textSize = density *
+                    if (action is KeyAction.Text) 22f else if (action == KeyAction.Space) 13f else 15f
+                canvas.drawText(label, rect.centerX(), rect.centerY() - (paint.ascent() + paint.descent()) / 2, paint)
+            } else {
+                drawIcon(canvas, action, color)
+            }
+            hints[i]?.let {
+                paint.color = theme.hint
+                paint.textAlign = Paint.Align.RIGHT
+                paint.textSize = 11 * density
+                canvas.drawText(it, rect.right - 3 * density, rect.top + 12 * density, paint)
+            }
+        }
+    }
+
+    private fun drawIcon(canvas: Canvas, action: KeyAction, color: Int) {
+        val id = when (action) {
+            KeyAction.Shift -> when (shift) {
+                ShiftState.OFF -> R.drawable.ic_shift
+                ShiftState.ON -> R.drawable.ic_shift_on
+                ShiftState.LOCKED -> R.drawable.ic_shift_lock
+            }
+            KeyAction.Delete -> R.drawable.ic_delete
+            KeyAction.NextLanguage -> R.drawable.ic_language
+            KeyAction.Enter -> when (enter) {
+                EnterKind.NEW_LINE -> R.drawable.ic_enter_new_line
+                EnterKind.GO -> R.drawable.ic_enter_go
+                EnterKind.SEARCH -> R.drawable.ic_enter_search
+                EnterKind.SEND -> R.drawable.ic_enter_send
+                EnterKind.NEXT -> R.drawable.ic_enter_next
+                EnterKind.PREVIOUS -> R.drawable.ic_enter_previous
+                EnterKind.DONE -> R.drawable.ic_enter_done
+            }
+            else -> return
+        }
+        val icon = icons.getOrPut(id) { context.getDrawable(id)!!.mutate() }
+        val half = (11 * density).toInt()
+        val x = rect.centerX().toInt()
+        val y = rect.centerY().toInt()
+        icon.setTint(color)
+        icon.setBounds(x - half, y - half, x + half, y + half)
+        icon.draw(canvas)
+    }
+
+    private fun showPopup(key: PlacedKey, popup: PopupModel, selected: Int) {
+        val width = (popup.itemWidth * popup.options.size).toInt()
+        val height = (key.bottom - key.top).toInt()
+        popupView.show(popup.options.map { it.shifted(shift, locale) }, selected, popup.mirrored, theme)
+        if (popupWindow.isShowing || windowToken == null) return
+        val origin = IntArray(2).also(::getLocationInWindow)
+        popupWindow.width = width
+        popupWindow.height = height
+        val x = if (popup.mirrored) popup.anchorX - width else popup.anchorX
+        popupWindow.showAtLocation(
+            this, Gravity.NO_GRAVITY, origin[0] + x.toInt(), origin[1] + key.top.toInt() - height)
+    }
+
+    @SuppressLint("ClickableViewAccessibility") // TalkBack support arrives in 0.2
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        val index = event.actionIndex
+        val id = event.getPointerId(index)
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN ->
+                tracker.down(id, event.getX(index), event.getY(index))
+            MotionEvent.ACTION_MOVE ->
+                for (i in 0 until event.pointerCount) tracker.move(event.getPointerId(i), event.getX(i), event.getY(i))
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP ->
+                tracker.up(id, event.getX(index), event.getY(index))
+            MotionEvent.ACTION_CANCEL -> tracker.cancelAll()
+        }
+        return true
+    }
+
+    override fun onDetachedFromWindow() {
+        cancelTouches()
+        super.onDetachedFromWindow()
+    }
+
+    private companion object {
+        const val ROW_DP = 54
+        const val GAP_DP = 3
+    }
+}
