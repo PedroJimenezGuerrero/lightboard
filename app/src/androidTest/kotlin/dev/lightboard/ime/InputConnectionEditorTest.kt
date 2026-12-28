@@ -3,6 +3,8 @@ package dev.lightboard.ime
 import android.text.InputType
 import android.view.KeyEvent
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.ExtractedText
+import android.view.inputmethod.ExtractedTextRequest
 import android.view.inputmethod.InputConnectionWrapper
 import android.widget.EditText
 import androidx.test.core.app.ApplicationProvider
@@ -88,5 +90,63 @@ class InputConnectionEditorTest {
         }
         InputConnectionEditor({ connection }, { info }).deleteBackward()
         assertEquals(listOf(KeyEvent.KEYCODE_DEL, KeyEvent.KEYCODE_DEL), keys)
+    }
+
+    private fun EditText.fill(text: String) { setText(text); setSelection(text.length) }
+
+    @Test fun deletesSelectedWords() = field { edit, editor ->
+        edit.fill("hola mundo")
+        editor.selectWordsBackward(1)
+        assertEquals(5 to 10, edit.selectionStart to edit.selectionEnd)
+        editor.deleteSelectedWords()
+        assertEquals("hola ", edit.text.toString())
+        edit.fill("hola mundo ")
+        editor.selectWordsBackward(1); editor.selectWordsBackward(9); editor.deleteSelectedWords()
+        assertEquals("", edit.text.toString())
+    }
+
+    @Test fun goingBackToZeroWordsLeavesTextAlone() = field { edit, editor ->
+        edit.fill("hola mundo")
+        editor.selectWordsBackward(2); editor.selectWordsBackward(0)
+        assertEquals("hola mundo", edit.text.toString())
+        assertEquals(10 to 10, edit.selectionStart to edit.selectionEnd)
+    }
+
+    @Test fun cursorSkipsWholeEmojiAndStopsAtTheEnds() = field { edit, editor ->
+        edit.fill("a👍🏽")
+        editor.moveCursor(-1)
+        assertEquals(1, edit.selectionStart)
+        editor.moveCursor(-99)
+        assertEquals(0, edit.selectionStart)
+        editor.moveCursor(2)
+        assertEquals(edit.text.length, edit.selectionStart)
+        editor.moveCursor(99)
+        assertEquals(edit.text.length, edit.selectionStart)
+    }
+
+    /** Some editors never describe their text; the gestures must still work there. */
+    private fun withoutExtractedText(edit: EditText, keys: MutableList<KeyEvent>): InputConnectionEditor {
+        val info = EditorInfo().apply { inputType = InputType.TYPE_CLASS_TEXT }
+        val connection = object : InputConnectionWrapper(edit.onCreateInputConnection(info), false) {
+            override fun getExtractedText(request: ExtractedTextRequest?, flags: Int): ExtractedText? = null
+            override fun sendKeyEvent(event: KeyEvent): Boolean = keys.add(event)
+        }
+        return InputConnectionEditor({ connection }, { info })
+    }
+
+    @Test fun gesturesWorkWithoutExtractedText() = field { edit, _ ->
+        val keys = mutableListOf<KeyEvent>()
+        val editor = withoutExtractedText(edit, keys)
+        edit.fill("uno dos tres")
+        editor.selectWordsBackward(2)
+        assertEquals("uno dos tres", edit.text.toString())
+        editor.deleteSelectedWords()
+        assertEquals("uno ", edit.text.toString())
+        editor.moveCursor(1) // already at the end: the arrow would leave the field
+        assertEquals(0, keys.size)
+        editor.moveCursor(-1)
+        assertEquals(KeyEvent.KEYCODE_DPAD_LEFT, keys.first().keyCode)
+        val flags = KeyEvent.FLAG_SOFT_KEYBOARD or KeyEvent.FLAG_KEEP_TOUCH_MODE
+        assertEquals(flags, keys.first().flags and flags)
     }
 }

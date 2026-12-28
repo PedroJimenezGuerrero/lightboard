@@ -6,8 +6,10 @@ data class PlacedKey(val key: Key, val left: Float, val top: Float, val right: F
 class KeyboardGeometry(val layout: KeyboardLayout, val width: Float, val height: Float) {
     private val rowHeight = height / layout.rows.size
 
+    /** Width of one letter key. */
+    val unit = width / layout.rows.maxOf { row -> row.map { it.width }.sum() }
+
     private val rows: List<List<PlacedKey>> = run {
-        val unit = width / layout.rows.maxOf { row -> row.map { it.width }.sum() }
         layout.rows.mapIndexed { index, row ->
             var x = (width - row.map { it.width }.sum() * unit) / 2
             row.map { key ->

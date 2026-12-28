@@ -11,12 +11,17 @@ import android.view.View
 @SuppressLint("ViewConstructor")
 internal class PopupView(context: Context) : View(context) {
     private val density = resources.displayMetrics.density
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        textSize = 22 * density
+    }
     private val rect = RectF()
     private var labels = emptyList<String>()
     private var selected = 0
     private var mirrored = false
     private var theme = KeyboardTheme.LIGHT
+
+    fun widestLabel(labels: List<String>): Float = labels.maxOf(paint::measureText)
 
     fun show(labels: List<String>, selected: Int, mirrored: Boolean, theme: KeyboardTheme) {
         this.labels = labels
@@ -32,7 +37,6 @@ internal class PopupView(context: Context) : View(context) {
         paint.color = theme.specialKey
         canvas.drawRoundRect(rect, radius, radius, paint)
         val item = width.toFloat() / labels.size.coerceAtLeast(1)
-        paint.textSize = 22 * density
         labels.forEachIndexed { index, label ->
             val left = (if (mirrored) labels.lastIndex - index else index) * item
             if (index == selected) {

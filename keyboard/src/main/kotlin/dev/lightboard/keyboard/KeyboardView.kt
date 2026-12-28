@@ -78,7 +78,7 @@ class KeyboardView(context: Context) : View(context) {
         override fun onPopupChanged(key: PlacedKey?, popup: PopupModel?, selected: Int) {
             if (key == null || popup == null) popupWindow.dismiss() else showPopup(key, popup, selected)
         }
-    })
+    }, popupItemWidth = { maxOf(it.right - it.left, popupView.widestLabel(it.key.popups) + 8 * density) })
 
     fun render(
         layout: KeyboardLayout, shift: ShiftState, enter: EnterKind, spaceLabel: String,

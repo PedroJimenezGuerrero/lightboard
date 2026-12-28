@@ -11,6 +11,13 @@ sealed interface KeyAction {
     data object Space : KeyAction
     data object NextLanguage : KeyAction
     data object ShowImePicker : KeyAction
+
+    // Gestures: no key has these, sliding produces them.
+    /** Negative is left. */
+    data class MoveCursor(val steps: Int) : KeyAction
+    /** Preview of what [DeleteSelectedWords] will delete; 0 clears it. */
+    data class SelectWordsBackward(val words: Int) : KeyAction
+    data object DeleteSelectedWords : KeyAction
 }
 
 /** [width] is in key units: 1 is one letter key. */

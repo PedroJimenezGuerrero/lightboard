@@ -103,7 +103,7 @@ class LightBoardService : InputMethodService() {
             Configuration.UI_MODE_NIGHT_YES
         view.render(
             repository.get(state.language, state.page, state.field),
-            state.shift,
+            state.textShift,
             state.enter,
             state.language.displayName,
             Locale.forLanguageTag(state.language.tag),
