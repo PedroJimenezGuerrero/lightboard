@@ -18,6 +18,17 @@ fun fieldKind(inputType: Int): FieldKind = when (inputType and InputType.TYPE_MA
     else -> FieldKind.TEXT
 }
 
+fun isPassword(inputType: Int): Boolean {
+    val variation = inputType and InputType.TYPE_MASK_VARIATION
+    return when (inputType and InputType.TYPE_MASK_CLASS) {
+        InputType.TYPE_CLASS_NUMBER -> variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD
+        InputType.TYPE_CLASS_TEXT -> variation == InputType.TYPE_TEXT_VARIATION_PASSWORD ||
+            variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD ||
+            variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD
+        else -> false
+    }
+}
+
 fun enterKind(imeOptions: Int, inputType: Int): EnterKind {
     if (inputType == InputType.TYPE_NULL || imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION != 0) {
         return EnterKind.NEW_LINE

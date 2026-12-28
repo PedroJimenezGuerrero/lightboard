@@ -24,6 +24,17 @@ class KeyboardView(context: Context) : View(context) {
     }
 
     var listener: Listener? = null
+    val feedback = KeyFeedback(this)
+
+    /** Enlarges the pressed letter. Must be off in password fields. */
+    var previewEnabled = true
+        set(value) {
+            field = value
+            if (!value) hidePreviewNow()
+        }
+    /** The letter shown enlarged right now. */
+    var previewedText: String? = null
+        private set
 
     private var layout: KeyboardLayout? = null
     private var shift = ShiftState.OFF
@@ -49,6 +60,27 @@ class KeyboardView(context: Context) : View(context) {
         isTouchable = false
     }
 
+    private var previewKey: PlacedKey? = null
+    private val clearPreview = Runnable {
+        previewKey = null
+        previewedText = null
+        invalidate()
+        strip.invalidate()
+    }
+    // The first row's enlarged keys stick out above the keyboard. Opening a window costs more than
+    // a frame allows on slow phones, so it stays open while typing; touches go through it.
+    private val strip = object : View(context) {
+        override fun onDraw(canvas: Canvas) {
+            previewKey?.takeIf { it.top == 0f }?.let { drawPreview(canvas, it, 0f) }
+        }
+    }
+    private val stripWindow = PopupWindow(strip).apply {
+        isClippingEnabled = false
+        isTouchable = false
+        animationStyle = 0
+    }
+    private val closeStrip = Runnable { stripWindow.dismiss() }
+
     private val handler = Handler(Looper.getMainLooper())
     private val scheduler = Scheduler { delayMs, block ->
         val task = Runnable { block() }
@@ -57,12 +89,19 @@ class KeyboardView(context: Context) : View(context) {
     }
 
     private val tracker = TouchTracker(scheduler, object : TouchTracker.Listener {
+        override fun onKeyDown(key: PlacedKey) = feedback.keyPress(key.key.action)
+
         override fun onPressedKeysChanged(keys: Set<PlacedKey>) {
+            val newest = keys.lastOrNull()
+            if (newest != null && newest !in pressed && newest.key.action is KeyAction.Text) showPreview(newest)
+            else if (previewKey !in keys) hidePreviewSoon()
             pressed = keys
             invalidate()
         }
 
         override fun onAction(action: KeyAction) {
+            if (action is KeyAction.MoveCursor || action is KeyAction.SelectWordsBackward) feedback.gestureStep()
+            if (action == KeyAction.ShowImePicker) feedback.longPress()
             listener?.onAction(
                 if (action is KeyAction.Text) KeyAction.Text(action.value.shifted(shift, locale)) else action)
         }
@@ -175,6 +214,7 @@ class KeyboardView(context: Context) : View(context) {
                 canvas.drawText(it, rect.right - 3 * density, rect.top + 12 * density, paint)
             }
         }
+        previewKey?.takeIf { it.top > 0f }?.let { drawPreview(canvas, it, it.top - (it.bottom - it.top)) }
     }
 
     private fun drawIcon(canvas: Canvas, action: KeyAction, color: Int) {
@@ -206,11 +246,56 @@ class KeyboardView(context: Context) : View(context) {
         icon.draw(canvas)
     }
 
+    private fun showPreview(key: PlacedKey) {
+        if (!previewEnabled) return
+        handler.removeCallbacks(clearPreview)
+        previewKey = key
+        previewedText = (key.key.action as KeyAction.Text).value.shifted(shift, locale)
+        strip.invalidate()
+        if (key.top > 0f || windowToken == null) return
+        handler.removeCallbacks(closeStrip)
+        if (stripWindow.isShowing) return
+        val origin = IntArray(2).also(::getLocationInWindow)
+        stripWindow.width = width
+        stripWindow.height = key.bottom.toInt()
+        stripWindow.showAtLocation(this, Gravity.NO_GRAVITY, origin[0], origin[1] - stripWindow.height)
+    }
+
+    /** Lingers a moment, so that a quick tap can be read. */
+    private fun hidePreviewSoon() {
+        if (previewKey == null) return
+        handler.removeCallbacks(clearPreview)
+        handler.postDelayed(clearPreview, PREVIEW_LINGER_MS)
+        handler.removeCallbacks(closeStrip)
+        handler.postDelayed(closeStrip, STRIP_LINGER_MS)
+    }
+
+    private fun hidePreviewNow() {
+        handler.removeCallbacks(clearPreview)
+        handler.removeCallbacks(closeStrip)
+        clearPreview.run()
+        closeStrip.run()
+    }
+
+    private fun drawPreview(canvas: Canvas, key: PlacedKey, top: Float) {
+        val label = previewedText ?: return
+        val radius = 8 * density
+        rect.set(key.left, top, key.right, top + key.bottom - key.top)
+        paint.color = theme.pressedKey
+        canvas.drawRoundRect(rect, radius, radius, paint)
+        paint.color = theme.text
+        paint.textAlign = Paint.Align.CENTER
+        paint.textSize = 30 * density
+        canvas.drawText(label, rect.centerX(), rect.centerY() - (paint.ascent() + paint.descent()) / 2, paint)
+    }
+
     private fun showPopup(key: PlacedKey, popup: PopupModel, selected: Int) {
         val width = (popup.itemWidth * popup.options.size).toInt()
         val height = (key.bottom - key.top).toInt()
         popupView.show(popup.options.map { it.shifted(shift, locale) }, selected, popup.mirrored, theme)
         if (popupWindow.isShowing || windowToken == null) return
+        hidePreviewNow()
+        feedback.longPress()
         val origin = IntArray(2).also(::getLocationInWindow)
         popupWindow.width = width
         popupWindow.height = height
@@ -242,11 +327,14 @@ class KeyboardView(context: Context) : View(context) {
 
     override fun onDetachedFromWindow() {
         cancelTouches()
+        hidePreviewNow()
         super.onDetachedFromWindow()
     }
 
     private companion object {
         const val ROW_DP = 54
         const val GAP_DP = 3
+        const val STRIP_LINGER_MS = 500L
+        const val PREVIEW_LINGER_MS = 70L
     }
 }
