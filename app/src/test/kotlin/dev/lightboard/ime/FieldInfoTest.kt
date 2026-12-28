@@ -36,4 +36,16 @@ class FieldInfoTest {
         assertEquals(EnterKind.NEW_LINE, enterKind(EditorInfo.IME_ACTION_UNSPECIFIED, type))
         assertEquals(EnterKind.NEW_LINE, enterKind(EditorInfo.IME_ACTION_SEND, InputType.TYPE_NULL))
     }
+
+    @Test fun passwords() {
+        for (variation in listOf(InputType.TYPE_TEXT_VARIATION_PASSWORD,
+            InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD, InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD)) {
+            assertEquals(true, isPassword(text(variation)))
+        }
+        assertEquals(true, isPassword(InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD))
+        assertEquals(false, isPassword(text(0)))
+        // Same bits as a number password, in another class.
+        assertEquals(false, isPassword(text(InputType.TYPE_TEXT_VARIATION_URI)))
+        assertEquals(false, isPassword(InputType.TYPE_CLASS_PHONE or InputType.TYPE_NUMBER_VARIATION_PASSWORD))
+    }
 }

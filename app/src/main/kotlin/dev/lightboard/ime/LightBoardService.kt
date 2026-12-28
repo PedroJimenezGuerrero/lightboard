@@ -13,6 +13,7 @@ import androidx.core.view.WindowInsetsCompat
 import dev.lightboard.keyboard.KeyAction
 import dev.lightboard.keyboard.KeyboardTheme
 import dev.lightboard.keyboard.KeyboardView
+import dev.lightboard.keyboard.Page
 import java.util.Locale
 
 class LightBoardService : InputMethodService() {
@@ -101,6 +102,9 @@ class LightBoardService : InputMethodService() {
         val view = keyboard ?: return
         val dark = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
             Configuration.UI_MODE_NIGHT_YES
+        // The number pads have keys big enough to see around the finger.
+        view.previewEnabled = !isPassword(currentInputEditorInfo?.inputType ?: 0) &&
+            state.page != Page.NUMBER && state.page != Page.PHONE
         view.render(
             repository.get(state.language, state.page, state.field),
             state.textShift,

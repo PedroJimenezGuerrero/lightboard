@@ -13,6 +13,8 @@ class TouchTracker(
     private val popupItemWidth: (PlacedKey) -> Float = { it.right - it.left },
 ) {
     interface Listener {
+        /** A finger landed. Comes before any pending key is typed. */
+        fun onKeyDown(key: PlacedKey)
         fun onPressedKeysChanged(keys: Set<PlacedKey>)
         fun onAction(action: KeyAction)
         fun onShiftDown()
@@ -41,10 +43,12 @@ class TouchTracker(
     fun down(pointerId: Int, x: Float, y: Float) {
         val geometry = geometry ?: return
         release(pointerId, emit = false)
+        val key = geometry.keyAt(x, y) // on the layout the user was looking at
+        listener.onKeyDown(key)
         // Fast typing overlaps fingers: whatever is pending goes out first, to keep the order.
         // A copy, because an action may switch the layout and cancel every finger.
         pointers.values.toList().forEach(::flush)
-        val pointer = Pointer(geometry.keyAt(x, y), x) // the layout the user was looking at
+        val pointer = Pointer(key, x)
         if (pointer.key.key.action is KeyAction.SwitchPage) {
             // On press, so the next finger already lands on the new page.
             listener.onAction(pointer.key.key.action)

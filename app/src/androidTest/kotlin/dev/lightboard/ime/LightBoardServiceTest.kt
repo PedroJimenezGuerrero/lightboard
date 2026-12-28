@@ -3,6 +3,7 @@ package dev.lightboard.ime
 import android.content.Context
 import android.content.Intent
 import android.os.SystemClock
+import android.text.InputType
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -250,5 +251,34 @@ class LightBoardServiceTest {
             shell("input keyevent HOME")
             report.delete()
         }
+    }
+
+    /** The letters shown enlarged while pressing "t" (first row) and "h". */
+    private fun previewsWhilePressing(inputType: Int): List<String?> {
+        val shown = mutableListOf<String?>()
+        ActivityScenario.launch(HostActivity::class.java).use { scenario ->
+            scenario.onActivity { it.first.inputType = inputType }
+            focus(scenario) { it.first }
+            keyboardWindow(scenario)
+            Thread.sleep(400)
+            for (letter in listOf("t", "h")) {
+                val (x, y) = keyOnScreen(KeyAction.Text(letter))
+                val start = SystemClock.uptimeMillis()
+                instrumentation.sendPointerSync(MotionEvent.obtain(start, start, MotionEvent.ACTION_DOWN, x.toFloat(), y.toFloat(), 0))
+                Thread.sleep(100)
+                instrumentation.runOnMainSync {
+                    shown += WindowInspector.getGlobalWindowViews().firstNotNullOf(::findKeyboard).previewedText
+                }
+                instrumentation.sendPointerSync(MotionEvent.obtain(
+                    start, SystemClock.uptimeMillis(), MotionEvent.ACTION_UP, x.toFloat(), y.toFloat(), 0))
+            }
+        }
+        return shown
+    }
+
+    @Test fun pressedKeyIsEnlargedExceptInPasswords() {
+        assertEquals(listOf("t", "h"), previewsWhilePressing(InputType.TYPE_CLASS_TEXT))
+        assertEquals(listOf(null, null), previewsWhilePressing(
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD))
     }
 }

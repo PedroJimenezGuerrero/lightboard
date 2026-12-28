@@ -16,7 +16,14 @@ class TouchTrackerTest {
     private var onTyped = {}
     private var pressed = emptySet<PlacedKey>()
 
+    private val touched = mutableListOf<KeyAction>()
+    private var actionsAtTouch = 0
+
     private val listener = object : TouchTracker.Listener {
+        override fun onKeyDown(key: PlacedKey) {
+            touched.add(key.key.action)
+            actionsAtTouch = actions.size
+        }
         override fun onPressedKeysChanged(keys: Set<PlacedKey>) { pressed = keys }
         override fun onAction(action: KeyAction) {
             actions.add(action)
@@ -196,5 +203,14 @@ class TouchTrackerTest {
         down(0, "a"); tracker.move(0, x(Text("a")) + 65f, y(Text("a"))); scheduler.advance(300)
         tracker.up(0, x(Text("a")) + 66f, y(Text("a")))
         assertEquals(listOf<KeyAction>(Text("á")), actions)
+    }
+
+    @Test fun everyFingerIsReportedOnceAndBeforeAnythingIsTyped() {
+        val page = KeyAction.SwitchPage(Page.SYMBOLS)
+        down(0, "a"); tracker.move(0, x(Text("d")), y(Text("d")))
+        down(1, page)
+        assertEquals(listOf(Text("a"), page), touched)
+        assertEquals(0, actionsAtTouch) // the vibration must not wait for the pending "d"
+        assertEquals(listOf(Text("d"), page), actions)
     }
 }
