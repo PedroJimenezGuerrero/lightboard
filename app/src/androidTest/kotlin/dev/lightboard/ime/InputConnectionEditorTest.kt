@@ -1,7 +1,9 @@
 package dev.lightboard.ime
 
 import android.text.InputType
+import android.view.KeyEvent
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputConnectionWrapper
 import android.widget.EditText
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -76,5 +78,15 @@ class InputConnectionEditorTest {
             InputConnectionEditor({ edit.onCreateInputConnection(info) }, { info }).performEnter(EnterKind.SEND)
             assertEquals(EditorInfo.IME_ACTION_SEND, received)
         }
+    }
+
+    @Test fun deleteWithNothingBeforeCursorReachesTheApp() = field { edit, _ ->
+        val keys = mutableListOf<Int>()
+        val info = EditorInfo().apply { inputType = InputType.TYPE_CLASS_TEXT }
+        val connection = object : InputConnectionWrapper(edit.onCreateInputConnection(info), false) {
+            override fun sendKeyEvent(event: KeyEvent): Boolean = keys.add(event.keyCode)
+        }
+        InputConnectionEditor({ connection }, { info }).deleteBackward()
+        assertEquals(listOf(KeyEvent.KEYCODE_DEL, KeyEvent.KEYCODE_DEL), keys)
     }
 }

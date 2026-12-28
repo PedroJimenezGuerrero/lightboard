@@ -26,7 +26,8 @@ class InputConnectionEditor(
         }
         if (editorInfo()?.inputType == InputType.TYPE_NULL) return sendKey(ic, KeyEvent.KEYCODE_DEL)
         val before = ic.getTextBeforeCursor(WINDOW, 0)?.toString() ?: return sendKey(ic, KeyEvent.KEYCODE_DEL)
-        if (before.isEmpty()) return
+        // Nothing to delete here, but code boxes and list items react to the key itself.
+        if (before.isEmpty()) return sendKey(ic, KeyEvent.KEYCODE_DEL)
         // Deletes one user-perceived character, so emoji sequences go in one press.
         val breaks = BreakIterator.getCharacterInstance().apply { setText(before) }
         val start = breaks.preceding(before.length).takeIf { it != BreakIterator.DONE } ?: before.length - 1

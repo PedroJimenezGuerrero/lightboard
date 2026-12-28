@@ -41,4 +41,11 @@ class LayoutRepositoryTest {
         assertSame(repository.get(Language.ES, Page.LETTERS, FieldKind.TEXT),
             repository.get(Language.ES, Page.LETTERS, FieldKind.TEXT))
     }
+
+    @Test fun numberPadsHaveNoLongPressOptions() {
+        for (page in listOf(Page.NUMBER, Page.PHONE)) {
+            val keys = repository.get(Language.ES, page, FieldKind.NUMBER).rows.flatten()
+            assertTrue("$page", keys.all { it.popups.isEmpty() })
+        }
+    }
 }
