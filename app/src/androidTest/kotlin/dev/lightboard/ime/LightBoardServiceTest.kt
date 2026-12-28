@@ -1,0 +1,141 @@
+package dev.lightboard.ime
+
+import android.content.Context
+import android.os.SystemClock
+import android.view.MotionEvent
+import android.os.ParcelFileDescriptor
+import android.provider.Settings
+import android.view.inputmethod.InputMethodManager
+import android.widget.EditText
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import dev.lightboard.keyboard.KeyAction
+import dev.lightboard.keyboard.KeyboardGeometry
+import dev.lightboard.keyboard.Page
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class LightBoardServiceTest {
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val target = instrumentation.targetContext
+    private val ime = "dev.lightboard.ime/.LightBoardService"
+    private var previousIme: String? = null
+
+    private fun shell(command: String): String =
+        ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command))
+            .bufferedReader().use { it.readText() }
+
+    @Before fun enableKeyboard() {
+        // Settings are read back by the assertions below; this only prepares them.
+        previousIme = Settings.Secure.getString(target.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
+        // English letters, so the taps below land on the keys this test expects.
+        target.getSharedPreferences("lightboard", Context.MODE_PRIVATE).edit().putString("language", "en").commit()
+        // The system registers a freshly installed IME a moment later; wait for it.
+        val deadline = System.currentTimeMillis() + 15_000
+        while (!shell("ime list -a -s").contains(ime) && System.currentTimeMillis() < deadline) Thread.sleep(300)
+        shell("ime enable $ime")
+        shell("ime set $ime")
+        check(shell("settings get secure default_input_method").trim() == ime) { "could not select LightBoard" }
+    }
+
+    @After fun restoreKeyboard() {
+        previousIme?.let { shell("ime set $it") }
+    }
+
+    /** Top and height of the keyboard window, taken from the IME insets of the host screen. */
+    private fun keyboardWindow(scenario: ActivityScenario<HostActivity>): Pair<Int, Int> {
+        var result: Pair<Int, Int>? = null
+        val deadline = System.currentTimeMillis() + 8_000
+        while (result == null && System.currentTimeMillis() < deadline) {
+            scenario.onActivity { activity ->
+                if (!activity.hasWindowFocus()) return@onActivity
+                val insets = ViewCompat.getRootWindowInsets(activity.window.decorView) ?: return@onActivity
+                if (insets.isVisible(WindowInsetsCompat.Type.ime())) {
+                    val height = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+                    result = activity.resources.displayMetrics.heightPixels - height to height
+                }
+            }
+            if (result == null) Thread.sleep(200)
+        }
+        return requireNotNull(result) { "keyboard did not appear" }
+    }
+
+    private fun keyCenter(scenario: ActivityScenario<HostActivity>, action: KeyAction): Pair<Int, Int> {
+        var navBottom = 0
+        scenario.onActivity { activity ->
+            navBottom = ViewCompat.getRootWindowInsets(activity.window.decorView)
+                ?.getInsets(WindowInsetsCompat.Type.systemBars())?.bottom ?: 0
+        }
+        val (top, height) = keyboardWindow(scenario)
+        val displayWidth = instrumentation.targetContext.resources.displayMetrics.widthPixels
+        val layout = LayoutRepository(target.assets).get(Language.EN, Page.LETTERS, FieldKind.TEXT)
+        val geometry = KeyboardGeometry(layout, displayWidth.toFloat(), (height - navBottom).toFloat())
+        val key = geometry.keys.first { it.key.action == action }
+        return (key.left + key.right).toInt() / 2 to top + ((key.top + key.bottom) / 2).toInt()
+    }
+
+    private fun tap(scenario: ActivityScenario<HostActivity>, action: KeyAction) {
+        val (x, y) = keyCenter(scenario, action)
+        tapAt(x, y)
+        Thread.sleep(60)
+    }
+
+    private fun text(scenario: ActivityScenario<HostActivity>, pick: (HostActivity) -> EditText): String {
+        var value = ""
+        scenario.onActivity { value = pick(it).text.toString() }
+        return value
+    }
+
+    /** Focuses a field and asks for the keyboard, as a tap on the field would. */
+    private fun focus(scenario: ActivityScenario<HostActivity>, pick: (HostActivity) -> EditText) {
+        scenario.onActivity { activity ->
+            val view = pick(activity)
+            view.requestFocus()
+            activity.getSystemService(InputMethodManager::class.java).showSoftInput(view, 0)
+        }
+    }
+
+    private fun tapAt(x: Int, y: Int) {
+        val now = SystemClock.uptimeMillis()
+        instrumentation.sendPointerSync(MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, x.toFloat(), y.toFloat(), 0))
+        instrumentation.sendPointerSync(MotionEvent.obtain(now, now + 60, MotionEvent.ACTION_UP, x.toFloat(), y.toFloat(), 0))
+    }
+
+    @Test fun typedLettersAppearInField() {
+        ActivityScenario.launch(HostActivity::class.java).use { scenario ->
+            focus(scenario) { it.first }
+            keyboardWindow(scenario)
+            for (letter in listOf("h", "o", "l", "a")) tap(scenario, KeyAction.Text(letter))
+            tap(scenario, KeyAction.Space) // bottom row: must sit above the navigation bar
+            Thread.sleep(300)
+            assertEquals("hola ", text(scenario) { it.first })
+        }
+    }
+
+    @Test fun holdingDeleteStopsWhenFocusMoves() {
+        ActivityScenario.launch(HostActivity::class.java).use { scenario ->
+            focus(scenario) { it.first }
+            keyboardWindow(scenario)
+            for (letter in listOf("h", "o", "l", "a")) tap(scenario, KeyAction.Text(letter))
+            val (x, y) = keyCenter(scenario, KeyAction.Delete)
+            val start = SystemClock.uptimeMillis()
+            instrumentation.sendPointerSync(MotionEvent.obtain(start, start, MotionEvent.ACTION_DOWN, x.toFloat(), y.toFloat(), 0))
+            Thread.sleep(600) // repeat has started
+            focus(scenario) { it.second }
+            Thread.sleep(300)
+            val end = SystemClock.uptimeMillis()
+            instrumentation.sendPointerSync(MotionEvent.obtain(start, end, MotionEvent.ACTION_UP, x.toFloat(), y.toFloat(), 0))
+            Thread.sleep(300)
+            assertEquals("", text(scenario) { it.second })
+            assertTrue(text(scenario) { it.first }.length < 4)
+        }
+    }
+}

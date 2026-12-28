@@ -24,6 +24,7 @@ android {
 
 dependencies {
     implementation(project(":keyboard"))
+    implementation(libs.core.ktx)
     testImplementation(libs.junit)
     androidTestImplementation(libs.test.runner)
     androidTestImplementation(libs.test.core)
