@@ -8,12 +8,6 @@ import dev.lightboard.keyboard.ShiftState
 
 enum class Language(val tag: String, val displayName: String) { ES("es", "Español"), EN("en", "English") }
 
-interface Editor {
-    fun commitText(text: String)
-    fun deleteBackward()
-    fun performEnter(kind: EnterKind)
-}
-
 data class KeyboardState(
     val language: Language,
     val page: Page,
