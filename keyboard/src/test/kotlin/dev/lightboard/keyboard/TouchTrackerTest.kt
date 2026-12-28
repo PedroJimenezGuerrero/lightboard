@@ -1,0 +1,113 @@
+package dev.lightboard.keyboard
+
+import dev.lightboard.keyboard.KeyAction.Delete
+import dev.lightboard.keyboard.KeyAction.NextLanguage
+import dev.lightboard.keyboard.KeyAction.Shift
+import dev.lightboard.keyboard.KeyAction.ShowImePicker
+import dev.lightboard.keyboard.KeyAction.Text
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class TouchTrackerTest {
+    private val actions = mutableListOf<KeyAction>()
+    private val shiftEvents = mutableListOf<String>()
+    private var popup: PopupModel? = null
+    private var pressed = emptySet<PlacedKey>()
+
+    private val listener = object : TouchTracker.Listener {
+        override fun onPressedKeysChanged(keys: Set<PlacedKey>) { pressed = keys }
+        override fun onAction(action: KeyAction) { actions.add(action) }
+        override fun onShiftDown() { shiftEvents.add("down") }
+        override fun onShiftUp() { shiftEvents.add("up") }
+        override fun onPopupChanged(key: PlacedKey?, popup: PopupModel?, selected: Int) {
+            this@TouchTrackerTest.popup = popup
+        }
+    }
+
+    private val geometry = File("src/main/assets").let { assets ->
+        val popups = LayoutParser.parsePopups(File(assets, "popups/es.txt").readText())
+        KeyboardGeometry(
+            LayoutParser.parse("q", File(assets, "layouts/qwerty_es.txt").readText(), popups), 1000f, 400f)
+    }
+    private val scheduler = FakeScheduler()
+    private val tracker = TouchTracker(scheduler, listener).also { it.geometry = geometry }
+
+    private fun find(action: KeyAction) = geometry.keys.first { it.key.action == action }
+    private fun x(action: KeyAction) = find(action).let { (it.left + it.right) / 2 }
+    private fun y(action: KeyAction) = find(action).let { (it.top + it.bottom) / 2 }
+    private fun down(id: Int, action: KeyAction) = tracker.down(id, x(action), y(action))
+    private fun down(id: Int, text: String) = down(id, Text(text))
+    private fun up(id: Int, action: KeyAction) = tracker.up(id, x(action), y(action))
+    private fun up(id: Int, text: String) = up(id, Text(text))
+
+    @Test fun typesOnRelease() {
+        down(0, "a")
+        assertEquals(emptyList<KeyAction>(), actions)
+        up(0, "a")
+        assertEquals(listOf<KeyAction>(Text("a")), actions)
+        assertEquals(emptySet<PlacedKey>(), pressed)
+    }
+
+    @Test fun overlappingFingersKeepOrder() {
+        down(0, "h"); down(1, "o"); up(1, "o"); up(0, "h")
+        assertEquals(listOf<KeyAction>(Text("h"), Text("o")), actions)
+    }
+
+    @Test fun deleteRepeatsAndStops() {
+        down(0, Delete); scheduler.advance(500); up(0, Delete); scheduler.advance(1000)
+        assertEquals(4, actions.size) // at 0, 400, 450 and 500 ms
+    }
+
+    @Test fun cancelStopsRepeatAndTypesNothing() {
+        down(0, Delete); down(1, "a"); tracker.cancelAll(); scheduler.advance(1000)
+        assertEquals(listOf<KeyAction>(Delete), actions)
+    }
+
+    @Test fun cancelReleasesShift() {
+        down(0, Shift); tracker.cancelAll()
+        assertEquals(listOf("down", "up"), shiftEvents)
+    }
+
+    @Test fun longPressTypesFirstOption() {
+        down(0, "a"); scheduler.advance(300); up(0, "a")
+        assertEquals(listOf<KeyAction>(Text("á")), actions)
+    }
+
+    @Test fun longPressSelectsBySliding() {
+        down(0, "a"); scheduler.advance(300)
+        tracker.move(0, x(Text("a")) + 100f, y(Text("a")))
+        tracker.up(0, x(Text("a")) + 100f, y(Text("a")))
+        assertEquals(listOf<KeyAction>(Text("à")), actions)
+        assertEquals(null, popup)
+    }
+
+    @Test fun rightHalfPopupOpensLeftwards() {
+        down(0, "o"); scheduler.advance(300)
+        assertEquals(true, popup?.mirrored)
+    }
+
+    @Test fun longPressOnLanguageOpensPicker() {
+        down(0, NextLanguage); scheduler.advance(300); up(0, NextLanguage)
+        assertEquals(listOf<KeyAction>(ShowImePicker), actions)
+    }
+
+    @Test fun smallDriftKeepsKey() {
+        down(0, "g")
+        tracker.move(0, x(Text("g")) + 60f, y(Text("g")))
+        up(0, "g")
+        assertEquals(listOf<KeyAction>(Text("g")), actions)
+    }
+
+    @Test fun largeDriftChangesKey() {
+        down(0, "g")
+        tracker.move(0, x(Text("g")) + 100f, y(Text("g")))
+        tracker.up(0, x(Text("g")) + 100f, y(Text("g")))
+        assertEquals(listOf<KeyAction>(Text("h")), actions)
+    }
+
+    @Test fun upForUnknownPointerIsIgnored() {
+        tracker.up(7, 1f, 1f)
+        assertEquals(emptyList<KeyAction>(), actions)
+    }
+}
