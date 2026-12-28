@@ -1,6 +1,7 @@
 package dev.lightboard.ime
 
 import android.content.Context
+import android.content.Intent
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
@@ -15,6 +16,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import java.io.File
 import dev.lightboard.keyboard.KeyAction
 import dev.lightboard.keyboard.KeyboardGeometry
 import dev.lightboard.keyboard.KeyboardView
@@ -32,6 +34,8 @@ class LightBoardServiceTest {
     private val target = instrumentation.targetContext
     private val ime = "dev.lightboard.ime/.LightBoardService"
     private var previousIme: String? = null
+    private val prefs = target.getSharedPreferences("lightboard", Context.MODE_PRIVATE)
+    private var previousLanguage: String? = null
 
     private fun shell(command: String): String =
         ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command))
@@ -41,7 +45,8 @@ class LightBoardServiceTest {
         // Settings are read back by the assertions below; this only prepares them.
         previousIme = Settings.Secure.getString(target.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
         // English letters, so the taps below land on the keys this test expects.
-        target.getSharedPreferences("lightboard", Context.MODE_PRIVATE).edit().putString("language", "en").commit()
+        previousLanguage = prefs.getString("language", null)
+        prefs.edit().putString("language", "en").commit()
         // The system registers a freshly installed IME a moment later; wait for it.
         val deadline = System.currentTimeMillis() + 15_000
         while (!shell("ime list -a -s").contains(ime) && System.currentTimeMillis() < deadline) Thread.sleep(300)
@@ -52,7 +57,7 @@ class LightBoardServiceTest {
 
     @After fun restoreKeyboard() {
         previousIme?.let { shell("ime set $it") }
-        target.getSharedPreferences("lightboard", Context.MODE_PRIVATE).edit().clear().commit()
+        prefs.edit().putString("language", previousLanguage).commit() // null removes it
     }
 
     /** Top and height of the keyboard window, taken from the IME insets of the host screen. */
@@ -192,6 +197,58 @@ class LightBoardServiceTest {
             }
         } finally {
             shell("cmd uimode night $night")
+        }
+    }
+
+    private fun swipe(from: Pair<Int, Int>, dx: Int) {
+        val start = SystemClock.uptimeMillis()
+        fun send(action: Int, x: Int) = instrumentation.sendPointerSync(MotionEvent.obtain(
+            start, SystemClock.uptimeMillis(), action, x.toFloat(), from.second.toFloat(), 0))
+        send(MotionEvent.ACTION_DOWN, from.first)
+        for (i in 1..8) send(MotionEvent.ACTION_MOVE, from.first + dx * i / 8)
+        send(MotionEvent.ACTION_UP, from.first + dx)
+        Thread.sleep(300)
+    }
+
+    /** Centre of a key on screen, asked to the keyboard itself, which runs in this process. */
+    private fun keyOnScreen(action: KeyAction): Pair<Int, Int> {
+        var result: Pair<Int, Int>? = null
+        val deadline = System.currentTimeMillis() + 8_000
+        while (result == null && System.currentTimeMillis() < deadline) {
+            Thread.sleep(300)
+            instrumentation.runOnMainSync {
+                val view = WindowInspector.getGlobalWindowViews().firstNotNullOfOrNull(::findKeyboard)
+                if (view == null || view.height == 0) return@runOnMainSync
+                val layout = LayoutRepository(target.assets).get(Language.EN, Page.LETTERS, FieldKind.TEXT)
+                val geometry = KeyboardGeometry(layout, view.width.toFloat(), (view.height - view.paddingBottom).toFloat())
+                val key = geometry.keys.first { it.key.action == action }
+                val origin = IntArray(2).also(view::getLocationOnScreen)
+                result = origin[0] + ((key.left + key.right) / 2).toInt() to origin[1] + ((key.top + key.bottom) / 2).toInt()
+            }
+        }
+        return requireNotNull(result) { "keyboard did not appear" }
+    }
+
+    /** Browsers answer the keyboard through their own code, not through EditText. */
+    @Test fun gesturesWorkInAWebPage() {
+        val report = File(target.filesDir, WebHostActivity.REPORT).apply { delete() }
+        fun waitFor(expected: String) {
+            val deadline = System.currentTimeMillis() + 3_000
+            fun read() = if (report.exists()) report.readText() else null
+            while (read() != expected && System.currentTimeMillis() < deadline) Thread.sleep(100)
+            assertEquals(expected, read())
+        }
+        try {
+            target.startActivity(Intent(target, WebHostActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            val unit = target.resources.displayMetrics.widthPixels / 10
+            swipe(keyOnScreen(KeyAction.Delete), -unit * 13 / 10)
+            waitFor("uno ")
+            swipe(keyOnScreen(KeyAction.Space), -unit)
+            keyOnScreen(KeyAction.Text("j")).let { (x, y) -> tapAt(x, y) }
+            waitFor("unoj ")
+        } finally {
+            shell("input keyevent HOME")
+            report.delete()
         }
     }
 }

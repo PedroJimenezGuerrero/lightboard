@@ -14,7 +14,10 @@ data class KeyboardState(
     val shift: ShiftState,
     val field: FieldKind,
     val enter: EnterKind,
-)
+) {
+    /** Shift applies to letters; symbols such as π have an upper case too, but nobody wants it. */
+    val textShift get() = if (page == Page.LETTERS) shift else ShiftState.OFF
+}
 
 /** What the keyboard shows and what each key does. */
 class InputController(
@@ -56,6 +59,9 @@ class InputController(
                 if (typedSymbol) switchTo(Page.LETTERS)
             }
             KeyAction.Delete -> editor.deleteBackward()
+            is KeyAction.MoveCursor -> editor.moveCursor(action.steps)
+            is KeyAction.SelectWordsBackward -> editor.selectWordsBackward(action.words)
+            KeyAction.DeleteSelectedWords -> editor.deleteSelectedWords()
             KeyAction.Enter -> editor.performEnter(enter)
             KeyAction.NextLanguage -> language = Language.entries[(language.ordinal + 1) % Language.entries.size]
             is KeyAction.SwitchPage -> switchTo(action.page)

@@ -16,6 +16,9 @@ class InputControllerTest {
         override fun commitText(text: String) { calls.add("text:$text") }
         override fun deleteBackward() { calls.add("delete") }
         override fun performEnter(kind: EnterKind) { calls.add("enter:$kind") }
+        override fun moveCursor(steps: Int) { calls.add("move:$steps") }
+        override fun selectWordsBackward(words: Int) { calls.add("select:$words") }
+        override fun deleteSelectedWords() { calls.add("deleteWords") }
     }
     private val controller = InputController(editor, Language.ES) { states.add(it) }
 
@@ -71,5 +74,21 @@ class InputControllerTest {
         assertEquals(0, states.size)
         controller.onAction(SwitchPage(Page.SYMBOLS))
         assertEquals(1, states.size)
+    }
+
+    @Test fun gesturesReachTheEditorAndKeepShift() {
+        controller.onShiftDown(0); controller.onShiftUp()
+        controller.onAction(KeyAction.MoveCursor(-2))
+        controller.onAction(KeyAction.SelectWordsBackward(3))
+        controller.onAction(KeyAction.DeleteSelectedWords)
+        assertEquals(listOf("move:-2", "select:3", "deleteWords"), calls)
+        assertEquals(ShiftState.ON, controller.state.shift)
+    }
+
+    @Test fun shiftOnlyChangesTextOnTheLettersPage() {
+        controller.onShiftDown(0); controller.onShiftUp()
+        assertEquals(ShiftState.ON, controller.state.textShift)
+        controller.onAction(SwitchPage(Page.SYMBOLS))
+        assertEquals(ShiftState.OFF, controller.state.textShift) // or π would become Π
     }
 }

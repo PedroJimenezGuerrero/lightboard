@@ -60,7 +60,7 @@ class TouchTrackerTest {
 
     @Test fun deleteRepeatsAndStops() {
         down(0, Delete); scheduler.advance(500); up(0, Delete); scheduler.advance(1000)
-        assertEquals(4, actions.size) // at 0, 400, 450 and 500 ms
+        assertEquals(3, actions.size) // at 400, 450 and 500 ms
     }
 
     @Test fun cancelStopsRepeatAndTypesNothing() {
@@ -99,7 +99,7 @@ class TouchTrackerTest {
     @Test fun smallDriftKeepsKey() {
         down(0, "g")
         tracker.move(0, x(Text("g")) + 60f, y(Text("g")))
-        up(0, "g")
+        tracker.up(0, x(Text("g")) + 60f, y(Text("g")))
         assertEquals(listOf<KeyAction>(Text("g")), actions)
     }
 
@@ -139,5 +139,62 @@ class TouchTrackerTest {
         onTyped = { if (actions.last() == NextLanguage) tracker.geometry = KeyboardGeometry(geometry.layout, 1000f, 401f) }
         down(0, NextLanguage); down(1, "b"); up(0, NextLanguage); up(1, "b")
         assertEquals(listOf(NextLanguage, Text("b")), actions)
+    }
+
+    // Gestures. One letter is 100 px wide here.
+    private fun slide(id: Int, action: KeyAction, dx: Float) = tracker.move(id, x(action) + dx, y(action))
+    private fun upAt(id: Int, action: KeyAction, dx: Float) = tracker.up(id, x(action) + dx, y(action))
+
+    @Test fun deleteTapDeletesOnRelease() {
+        down(0, Delete)
+        assertEquals(emptyList<KeyAction>(), actions)
+        up(0, Delete)
+        assertEquals(listOf<KeyAction>(Delete), actions)
+    }
+
+    @Test fun swipeFromDeleteSelectsThenDeletes() {
+        down(0, Delete); slide(0, Delete, -70f); slide(0, Delete, -130f); upAt(0, Delete, -130f)
+        scheduler.advance(1000)
+        assertEquals(listOf(KeyAction.SelectWordsBackward(1), KeyAction.SelectWordsBackward(2),
+            KeyAction.DeleteSelectedWords), actions)
+    }
+
+    @Test fun swipeBackToDeleteCancels() {
+        down(0, Delete); slide(0, Delete, -70f); up(0, Delete)
+        assertEquals(listOf<KeyAction>(KeyAction.SelectWordsBackward(1), KeyAction.SelectWordsBackward(0)), actions)
+    }
+
+    @Test fun cancelledDeleteSwipeDropsTheSelection() {
+        down(0, Delete); slide(0, Delete, -70f); tracker.cancelAll()
+        assertEquals(KeyAction.SelectWordsBackward(0), actions.last())
+    }
+
+    @Test fun slidingSpaceMovesCursor() {
+        down(0, KeyAction.Space); slide(0, KeyAction.Space, 151f); slide(0, KeyAction.Space, 91f)
+        upAt(0, KeyAction.Space, 91f)
+        assertEquals(listOf<KeyAction>(KeyAction.MoveCursor(3), KeyAction.MoveCursor(-2)), actions)
+    }
+
+    @Test fun sloppySpaceStillTypesSpace() {
+        down(0, KeyAction.Space); slide(0, KeyAction.Space, 50f); upAt(0, KeyAction.Space, 50f)
+        assertEquals(listOf<KeyAction>(KeyAction.Space), actions)
+    }
+
+    @Test fun fingerAfterDeleteKeepsOrder() {
+        down(0, Delete); down(1, "a"); up(0, Delete); up(1, "a")
+        assertEquals(listOf(Delete, Text("a")), actions)
+    }
+
+    @Test fun letterPressedUnderShiftGoesOutBeforeShiftIsReleased() {
+        val order = mutableListOf<String>()
+        onTyped = { order.add("letter after ${shiftEvents.size}") }
+        down(0, Shift); down(1, "b"); up(0, Shift); up(1, "b")
+        assertEquals(listOf("letter after 1"), order)
+    }
+
+    @Test fun driftBeforeLongPressKeepsFirstOption() {
+        down(0, "a"); tracker.move(0, x(Text("a")) + 65f, y(Text("a"))); scheduler.advance(300)
+        tracker.up(0, x(Text("a")) + 66f, y(Text("a")))
+        assertEquals(listOf<KeyAction>(Text("á")), actions)
     }
 }
