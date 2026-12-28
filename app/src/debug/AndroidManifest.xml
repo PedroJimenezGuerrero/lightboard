@@ -1,9 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Debug builds only: the screen the device tests type into. Not in release. -->
+<!-- Debug builds only: the screens the device tests type into. Not in release. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application>
         <activity
             android:name="dev.lightboard.ime.HostActivity"
             android:exported="true" />
+        <activity
+            android:name="dev.lightboard.ime.WebHostActivity"
+            android:exported="false"
+            android:process=":web" />
     </application>
 </manifest>
