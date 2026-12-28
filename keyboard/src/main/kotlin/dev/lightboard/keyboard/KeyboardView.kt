@@ -36,6 +36,12 @@ class KeyboardView(context: Context) : View(context) {
     var previewedText: String? = null
         private set
 
+    /** Rows the keyboard makes room for. Every page fills them, so switching pages does not resize it. */
+    var rowCount = 4
+        set(value) { if (field != value) { field = value; requestLayout() } }
+    var heightPercent = 100
+        set(value) { if (field != value) { field = value; requestLayout() } }
+
     private var layout: KeyboardLayout? = null
     private var shift = ShiftState.OFF
     private var enter = EnterKind.NEW_LINE
@@ -125,7 +131,6 @@ class KeyboardView(context: Context) : View(context) {
         locale: Locale, theme: KeyboardTheme,
     ) {
         val layoutChanged = layout != this.layout
-        val rowsChanged = layout.rows.size != this.layout?.rows?.size
         this.layout = layout
         this.shift = shift
         this.enter = enter
@@ -134,14 +139,13 @@ class KeyboardView(context: Context) : View(context) {
         this.theme = theme
         // Rebuilding the geometry cancels the fingers, so shift alone must not do it.
         if (layoutChanged) buildGeometry() else buildLabels()
-        if (rowsChanged) requestLayout()
         invalidate()
     }
 
     fun cancelTouches() = tracker.cancelAll()
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val rows = (layout?.rows?.size ?: 4) * (ROW_DP * density).toInt()
+        val rows = rowCount * (ROW_DP * density * heightPercent / 100).toInt()
         val wanted = minOf(rows, resources.displayMetrics.heightPixels / 2) + paddingBottom
         setMeasuredDimension(
             MeasureSpec.getSize(widthMeasureSpec), resolveSize(wanted, heightMeasureSpec))

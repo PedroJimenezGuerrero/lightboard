@@ -48,4 +48,13 @@ class LayoutRepositoryTest {
             assertTrue("$page", keys.all { it.popups.isEmpty() })
         }
     }
+
+    @Test fun numberRowReplacesTheCornerDigits() {
+        val layout = repository.get(Language.ES, Page.LETTERS, FieldKind.TEXT, numberRow = true)
+        assertEquals(5, layout.rows.size)
+        assertEquals("1234567890".map { KeyAction.Text(it.toString()) }, layout.rows[0].map { it.action })
+        assertTrue(layout.rows.drop(1).flatten().none { key -> key.popups.any { it.length == 1 && it[0].isDigit() } })
+        assertEquals(4, repository.get(Language.ES, Page.SYMBOLS, FieldKind.TEXT, numberRow = true).rows.size)
+        assertEquals(4, repository.get(Language.ES, Page.LETTERS, FieldKind.TEXT).rows.size)
+    }
 }

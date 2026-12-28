@@ -184,7 +184,7 @@ class LightBoardServiceTest {
                 .getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
             assertTrue("$moment: padding ${view.paddingBottom}, bar $bar", view.paddingBottom >= bar)
             val row = (54 * activity.resources.displayMetrics.density).toInt()
-            assertEquals("$moment: rows", 4 * row, view.height - view.paddingBottom)
+            assertEquals("$moment: rows", 4 * row, view.keysHeight())
         }
     }
 
@@ -303,5 +303,44 @@ class LightBoardServiceTest {
                 }
             }
         }
+    }
+
+    private fun KeyboardView.keysHeight() = height - paddingBottom
+
+    @Test fun sentencesStartWithACapital() {
+        ActivityScenario.launch(HostActivity::class.java).use { scenario ->
+            scenario.onActivity {
+                it.first.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            }
+            focus(scenario) { it.first }
+            keyboardWindow(scenario)
+            Thread.sleep(400)
+            for (letter in listOf("h", "o", "l", "a")) tap(scenario, KeyAction.Text(letter))
+            tap(scenario, KeyAction.Space); tap(scenario, KeyAction.Space) // becomes ". "
+            tap(scenario, KeyAction.Text("o")); tap(scenario, KeyAction.Text("k"))
+            Thread.sleep(300)
+            assertEquals("Hola. Ok", text(scenario) { it.first })
+        }
+    }
+
+    @Test fun sizeOptionsChangeTheHeightAndNeverPassHalfTheScreen() {
+        val metrics = target.resources.displayMetrics
+        fun heightWith(preferences: Preferences): Int {
+            PreferenceStore(prefs).save(preferences)
+            var height = 0
+            ActivityScenario.launch(HostActivity::class.java).use { scenario ->
+                focus(scenario) { it.first }
+                keyboardWindow(scenario)
+                Thread.sleep(500)
+                scenario.onActivity {
+                    height = WindowInspector.getGlobalWindowViews().firstNotNullOf(::findKeyboard).keysHeight()
+                }
+            }
+            return height
+        }
+        fun rows(count: Int, percent: Int) = count * (54 * metrics.density * percent / 100).toInt()
+        assertEquals(rows(4, 80), heightWith(Preferences(heightPercent = 80)))
+        assertEquals(minOf(rows(5, 130), metrics.heightPixels / 2),
+            heightWith(Preferences(numberRow = true, heightPercent = 130)))
     }
 }
