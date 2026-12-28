@@ -12,7 +12,13 @@ import org.junit.Test
 class InputControllerTest {
     private val calls = mutableListOf<String>()
     private val states = mutableListOf<KeyboardState>()
+    private var textBefore = ""
+    private var capital = false
+    private var now = 0L
     private val editor = object : Editor {
+        override fun needsCapital() = capital
+        override fun textBefore(count: Int) = textBefore.takeLast(count)
+        override fun replaceBefore(count: Int, text: String) { calls.add("replace:$count:$text") }
         override fun commitText(text: String) { calls.add("text:$text") }
         override fun deleteBackward() { calls.add("delete") }
         override fun performEnter(kind: EnterKind) { calls.add("enter:$kind") }
@@ -20,7 +26,7 @@ class InputControllerTest {
         override fun selectWordsBackward(words: Int) { calls.add("select:$words") }
         override fun deleteSelectedWords() { calls.add("deleteWords") }
     }
-    private val controller = InputController(editor, Language.ES) { states.add(it) }
+    private val controller = InputController(editor, Language.ES, { now }) { states.add(it) }
 
     @Test fun fieldDecidesThePage() {
         controller.startInput(FieldKind.NUMBER, EnterKind.DONE)
@@ -90,5 +96,47 @@ class InputControllerTest {
         assertEquals(ShiftState.ON, controller.state.textShift)
         controller.onAction(SwitchPage(Page.SYMBOLS))
         assertEquals(ShiftState.OFF, controller.state.textShift) // or π would become Π
+    }
+
+    private fun twoSpaces(after: String, gapMs: Long, field: FieldKind = FieldKind.TEXT): String {
+        controller.startInput(field, EnterKind.NEW_LINE)
+        controller.onAction(KeyAction.Space)
+        textBefore = "$after "
+        now += gapMs
+        controller.onAction(KeyAction.Space)
+        return calls.last()
+    }
+
+    @Test fun quickDoubleSpaceEndsTheSentence() = assertEquals("replace:1:. ", twoSpaces("hola", 300))
+
+    @Test fun slowDoubleSpaceIsTwoSpaces() = assertEquals("text: ", twoSpaces("hola", 900))
+
+    @Test fun doubleSpaceAfterASignIsTwoSpaces() = assertEquals("text: ", twoSpaces("hola.", 300))
+
+    @Test fun doubleSpaceIsPlainInAddresses() = assertEquals("text: ", twoSpaces("hola", 300, FieldKind.URL))
+
+    @Test fun doubleSpaceCanBeTurnedOff() {
+        controller.doubleSpacePeriod = false
+        assertEquals("text: ", twoSpaces("hola", 300))
+    }
+
+    @Test fun aKeyBetweenSpacesBreaksThePair() {
+        controller.onAction(KeyAction.Space); controller.onAction(KeyAction.Delete)
+        textBefore = "a "
+        controller.onAction(KeyAction.Space)
+        assertEquals("text: ", calls.last())
+    }
+
+    @Test fun shiftFollowsTheCursor() {
+        capital = true
+        controller.startInput(FieldKind.TEXT, EnterKind.NEW_LINE)
+        assertEquals(ShiftState.ON, controller.state.shift)
+        capital = false
+        controller.onCursorMoved()
+        assertEquals(ShiftState.OFF, controller.state.shift)
+        capital = true
+        controller.autoCapitalize = false
+        controller.onCursorMoved()
+        assertEquals(ShiftState.OFF, controller.state.shift)
     }
 }

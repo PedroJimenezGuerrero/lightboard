@@ -1,6 +1,8 @@
 package dev.lightboard.ime
 
 import android.content.res.AssetManager
+import dev.lightboard.keyboard.Key
+import dev.lightboard.keyboard.KeyAction
 import dev.lightboard.keyboard.KeyboardLayout
 import dev.lightboard.keyboard.LayoutParser
 import dev.lightboard.keyboard.Page
@@ -8,11 +10,23 @@ import dev.lightboard.keyboard.replacingText
 
 /** Loads the layout files and adapts the letter page to the kind of field. */
 class LayoutRepository(private val assets: AssetManager) {
-    private val cache = HashMap<Triple<Language, Page, FieldKind>, KeyboardLayout>()
+    private data class Request(val language: Language, val page: Page, val field: FieldKind, val numberRow: Boolean)
+
+    private val cache = HashMap<Request, KeyboardLayout>()
     private val popups = HashMap<Language, Map<String, List<String>>>()
 
-    fun get(language: Language, page: Page, field: FieldKind): KeyboardLayout =
-        cache.getOrPut(Triple(language, page, field)) { build(language, page, field) }
+    /** [numberRow] only affects the letters: the other pages already have digits. */
+    fun get(language: Language, page: Page, field: FieldKind, numberRow: Boolean = false): KeyboardLayout =
+        cache.getOrPut(Request(language, page, field, numberRow)) {
+            val layout = build(language, page, field)
+            if (numberRow && page == Page.LETTERS) layout.withNumberRow() else layout
+        }
+
+    private fun KeyboardLayout.withNumberRow(): KeyboardLayout {
+        val digits = "1234567890".map { it.toString() }
+        val letters = rows.map { row -> row.map { it.copy(popups = it.popups - digits.toSet()) } }
+        return copy(rows = listOf(digits.map { Key(KeyAction.Text(it)) }) + letters)
+    }
 
     private fun build(language: Language, page: Page, field: FieldKind): KeyboardLayout {
         val name = when (page) {

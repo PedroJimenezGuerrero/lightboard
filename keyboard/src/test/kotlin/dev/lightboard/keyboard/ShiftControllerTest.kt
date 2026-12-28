@@ -55,4 +55,35 @@ class ShiftControllerTest {
     @Test fun enyeIsShifted() = assertEquals("Ñ", "ñ".shifted(ON, Locale.forLanguageTag("es")))
 
     @Test fun offLeavesTextAlone() = assertEquals("a", "a".shifted(OFF, Locale.ENGLISH))
+
+    @Test fun autoShiftLastsOneLetter() {
+        shift.setAuto(true)
+        assertEquals(ON, shift.state)
+        shift.onTextTyped()
+        assertEquals(OFF, shift.state)
+    }
+
+    @Test fun autoShiftGoesAwayWhenTheCursorLeaves() {
+        shift.setAuto(true); shift.setAuto(false)
+        assertEquals(OFF, shift.state)
+    }
+
+    @Test fun autoNeverTouchesAManualShiftOrTheLock() {
+        tap(0); shift.setAuto(false)
+        assertEquals(ON, shift.state)
+        tap(100); shift.setAuto(false); shift.setAuto(true); shift.onTextTyped()
+        assertEquals(LOCKED, shift.state)
+    }
+
+    @Test fun turningAutoShiftOffStaysOffUntilSomethingIsTyped() {
+        shift.setAuto(true); tap(5000); shift.setAuto(true)
+        assertEquals(OFF, shift.state)
+        shift.onTextTyped(); shift.setAuto(true)
+        assertEquals(ON, shift.state)
+    }
+
+    @Test fun doubleTapLocksFromAutoShiftToo() {
+        shift.setAuto(true); tap(5000); tap(5200)
+        assertEquals(LOCKED, shift.state)
+    }
 }

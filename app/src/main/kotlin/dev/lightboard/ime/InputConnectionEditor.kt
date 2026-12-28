@@ -92,6 +92,24 @@ class InputConnectionEditor(
         ic.deleteSurroundingText(before.length - wordsStart(before, before.length, wordsToDelete), 0)
     }
 
+    override fun needsCapital(): Boolean {
+        val type = editorInfo()?.inputType ?: return false
+        // In other classes the capital flags mean something else (signed or decimal numbers).
+        if (type and InputType.TYPE_MASK_CLASS != InputType.TYPE_CLASS_TEXT) return false
+        return connection()?.getCursorCapsMode(type).let { it != null && it != 0 }
+    }
+
+    override fun textBefore(count: Int): String =
+        connection()?.getTextBeforeCursor(count, 0)?.toString().orEmpty()
+
+    override fun replaceBefore(count: Int, text: String) {
+        val ic = connection() ?: return
+        ic.beginBatchEdit()
+        ic.deleteSurroundingText(count, 0)
+        ic.commitText(text, 1)
+        ic.endBatchEdit()
+    }
+
     /** Null when the editor does not say what its text and selection are. */
     private fun extracted(ic: InputConnection): ExtractedText? {
         if (editorInfo()?.inputType == InputType.TYPE_NULL) return null

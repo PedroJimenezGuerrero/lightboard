@@ -3,6 +3,7 @@ package dev.lightboard.ime
 import android.content.Context
 import android.content.SharedPreferences
 import android.content.res.Configuration
+import android.os.SystemClock
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
@@ -39,6 +40,7 @@ class LightBoardService : InputMethodService() {
         controller = InputController(
             InputConnectionEditor({ currentInputConnection }, { currentInputEditorInfo }),
             initial,
+            SystemClock::uptimeMillis,
         ) { state -> onStateChanged(state) }
         savedLanguage = initial
     }
@@ -70,6 +72,8 @@ class LightBoardService : InputMethodService() {
         super.onStartInputView(info, restarting)
         loadPreferences()
         val input = info ?: return
+        controller.autoCapitalize = preferences.autoCapitalize
+        controller.doubleSpacePeriod = preferences.doubleSpacePeriod && !isPassword(input.inputType)
         // Apps restart input on the same field when they rewrite its text; shift and page must survive.
         val field = Triple(input.inputType, input.imeOptions, input.fieldId)
         if (!restarting || field != currentField) {
@@ -78,6 +82,13 @@ class LightBoardService : InputMethodService() {
             controller.startInput(fieldKind(input.inputType), enterKind(input.imeOptions, input.inputType))
         }
         render(controller.state)
+    }
+
+    override fun onUpdateSelection(
+        oldSelStart: Int, oldSelEnd: Int, newSelStart: Int, newSelEnd: Int, candidatesStart: Int, candidatesEnd: Int,
+    ) {
+        super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+        controller.onCursorMoved()
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
@@ -114,13 +125,15 @@ class LightBoardService : InputMethodService() {
 
     private fun render(state: KeyboardState) {
         val view = keyboard ?: return
+        view.rowCount = if (preferences.numberRow) 5 else 4
+        view.heightPercent = preferences.heightPercent
         view.feedback.vibrate = preferences.vibrate
         view.feedback.sound = preferences.sound
         // The number pads have keys big enough to see around the finger.
         view.previewEnabled = preferences.preview && !isPassword(currentInputEditorInfo?.inputType ?: 0) &&
             state.page != Page.NUMBER && state.page != Page.PHONE
         view.render(
-            repository.get(state.language, state.page, state.field),
+            repository.get(state.language, state.page, state.field, preferences.numberRow),
             state.textShift,
             state.enter,
             state.language.displayName,
