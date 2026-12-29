@@ -57,7 +57,7 @@ Diseño: [fase 1](superpowers/specs/2026-12-28-fase-1-teclado-es-en-design.md). 
 
 ### 0.1: Se puede escribir
 
-Estado: implementada, pendiente de la prueba manual y de publicar.
+Estado: implementada y probada por el dueño, pendiente de publicar.
 
 - Proyecto Android con los módulos `app` y `keyboard`, y compilación y pruebas automáticas.
 - Prueba de que no hay permiso de internet; copia de seguridad desactivada.
@@ -70,6 +70,9 @@ Estado: implementada, pendiente de la prueba manual y de publicar.
 **Hecho cuando:** se escribe un mensaje en español y otro en inglés en varias apps sin perder pulsaciones.
 
 ### 0.2: Se siente como Gboard
+
+Estado: implementada, pendiente de la prueba manual y de publicar.
+
 - Ampliación de la tecla al pulsarla, vibración y sonido.
 - Mover el cursor deslizando sobre el espacio; borrar palabras deslizando desde borrar.
 - Mayúscula automática y doble espacio para punto.

@@ -2,7 +2,7 @@
 
 Teclado libre para Android con la experiencia de Gboard, sin telemetría y sin permiso de internet.
 
-**Estado: 0.1.** Se puede escribir en español e inglés. Todavía no hay sugerencias, autocorrección, emojis ni ajustes. El camino hasta la 1.0 está en [docs/ROADMAP.md](docs/ROADMAP.md).
+**Estado: 0.2.** Se puede escribir en español e inglés, con gestos, vibración y ajustes. Todavía no hay sugerencias, autocorrección ni emojis. El camino hasta la 1.0 está en [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Qué hace
 
@@ -10,7 +10,13 @@ Teclado libre para Android con la experiencia de Gboard, sin telemetría y sin p
 - Mantener pulsado: acentos, `¿`, `¡`, números y otros signos.
 - Mantener pulsado el globo: elegir otro teclado.
 - Símbolos y teclados para números, teléfono, correo y direcciones web.
-- Tema claro y oscuro, según el sistema.
+- Deslizar desde borrar hacia la izquierda: borrar palabras enteras. Volver atrás antes de soltar lo cancela.
+- Deslizar sobre el espacio: mover el cursor.
+- Mayúscula automática, y doble espacio para escribir un punto.
+- Vibración, sonido y ampliación de la tecla pulsada (nunca en contraseñas).
+- Tema claro, oscuro o el del sistema, con los colores del fondo de pantalla en Android 12 o posterior.
+- Altura ajustable, fila de números y teclas con o sin bordes.
+- Preparado para TalkBack: cada tecla tiene nombre y los acentos son acciones.
 
 ## Privacidad comprobable
 
