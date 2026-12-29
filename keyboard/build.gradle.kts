@@ -16,6 +16,7 @@ android {
 }
 
 dependencies {
+    implementation(libs.customview)
     testImplementation(libs.junit)
     androidTestImplementation(libs.test.runner)
     androidTestImplementation(libs.test.core)

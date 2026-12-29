@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Spoken by TalkBack. -->
+<resources>
+    <string name="key_shift">Shift</string>
+    <string name="key_shift_on">Shift on</string>
+    <string name="key_shift_lock">Caps lock on</string>
+    <string name="key_delete">Delete</string>
+    <string name="key_space">Space, %1$s</string>
+    <string name="key_language">Change language</string>
+    <string name="key_symbols">Symbols</string>
+    <string name="key_symbols_shift">More symbols</string>
+    <string name="key_letters">Letters</string>
+    <string name="key_enter">Enter</string>
+    <string name="key_go">Go</string>
+    <string name="key_search">Search</string>
+    <string name="key_send">Send</string>
+    <string name="key_next">Next</string>
+    <string name="key_previous">Previous</string>
+    <string name="key_done">Done</string>
+</resources>
