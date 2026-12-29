@@ -9,6 +9,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.os.ParcelFileDescriptor
 import android.provider.Settings
+import android.view.accessibility.AccessibilityNodeInfo
 import android.view.inputmethod.InputMethodManager
 import android.view.inspector.WindowInspector
 import android.widget.EditText
@@ -342,5 +343,68 @@ class LightBoardServiceTest {
         assertEquals(rows(4, 80), heightWith(Preferences(heightPercent = 80)))
         assertEquals(minOf(rows(5, 130), metrics.heightPixels / 2),
             heightWith(Preferences(numberRow = true, heightPercent = 130)))
+    }
+
+    @Test fun changesApplyToTheOpenKeyboard() {
+        ActivityScenario.launch(HostActivity::class.java).use { scenario ->
+            focus(scenario) { it.first }
+            keyboardWindow(scenario)
+            Thread.sleep(300)
+            val chosen = Preferences(theme = ThemeMode.LIGHT, heightPercent = 120)
+            scenario.onActivity { PreferenceStore(prefs).save(chosen) }
+            Thread.sleep(500)
+            scenario.onActivity {
+                val view = WindowInspector.getGlobalWindowViews().firstNotNullOf(::findKeyboard)
+                assertEquals(keyboardTheme(target, chosen, false), view.theme)
+                assertEquals(4 * (54 * target.resources.displayMetrics.density * 120 / 100).toInt(), view.keysHeight())
+            }
+        }
+    }
+
+    private fun nodes(root: AccessibilityNodeInfo?): Sequence<AccessibilityNodeInfo> = sequence {
+        if (root == null) return@sequence
+        yield(root)
+        for (i in 0 until root.childCount) yieldAll(nodes(root.getChild(i)))
+    }
+
+    /** Clicks the option with this label, scrolling down to it if needed. */
+    private fun click(label: String) {
+        val automation = instrumentation.uiAutomation
+        repeat(12) {
+            val all = nodes(automation.rootInActiveWindow).toList()
+            var node = all.firstOrNull { it.text?.toString() == label && it.isVisibleToUser }
+            while (node != null && !node.isClickable) node = node.parent
+            if (node != null) {
+                node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                Thread.sleep(150)
+                return
+            }
+            all.firstOrNull { it.isScrollable }?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
+            Thread.sleep(300)
+        }
+        throw AssertionError("no option called $label")
+    }
+
+    @Test fun everyOptionSavesItsOwnValue() {
+        val store = PreferenceStore(prefs)
+        ActivityScenario.launch(SetupActivity::class.java).use {
+            var expected = Preferences()
+            fun change(label: Int, next: Preferences) {
+                click(target.getString(label))
+                assertEquals(target.getString(label), next, store.load())
+                expected = next
+            }
+            change(R.string.theme_dark, expected.copy(theme = ThemeMode.DARK))
+            change(R.string.theme_light, expected.copy(theme = ThemeMode.LIGHT))
+            change(R.string.theme_system, expected.copy(theme = ThemeMode.SYSTEM))
+            change(R.string.option_dynamic_colors, expected.copy(dynamicColors = false))
+            change(R.string.option_key_borders, expected.copy(keyBorders = false))
+            change(R.string.option_number_row, expected.copy(numberRow = true))
+            change(R.string.option_vibrate, expected.copy(vibrate = false))
+            change(R.string.option_sound, expected.copy(sound = true))
+            change(R.string.option_preview, expected.copy(preview = false))
+            change(R.string.option_auto_capitalize, expected.copy(autoCapitalize = false))
+            change(R.string.option_double_space, expected.copy(doubleSpacePeriod = false))
+        }
     }
 }

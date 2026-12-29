@@ -5,6 +5,21 @@
     <string name="setup_enable_button">Abrir ajustes del teclado</string>
     <string name="setup_select_body">Ahora elige LightBoard como teclado actual.</string>
     <string name="setup_select_button">Elegir teclado</string>
-    <string name="setup_done_body">LightBoard está listo. Pruébalo aquí:</string>
-    <string name="setup_try_label">Campo de texto</string>
+    <string name="setup_done_body">LightBoard está listo. Pruébalo aquí</string>
+    <string name="settings_appearance">Apariencia</string>
+    <string name="settings_size">Tamaño</string>
+    <string name="settings_feedback">Respuesta al tocar</string>
+    <string name="settings_typing">Escritura</string>
+    <string name="theme_system">Sistema</string>
+    <string name="theme_light">Claro</string>
+    <string name="theme_dark">Oscuro</string>
+    <string name="option_dynamic_colors">Colores del fondo de pantalla</string>
+    <string name="option_key_borders">Bordes de las teclas</string>
+    <string name="option_number_row">Fila de números</string>
+    <string name="option_height">Altura del teclado: %1$d %%</string>
+    <string name="option_vibrate">Vibrar al tocar</string>
+    <string name="option_sound">Sonido al tocar</string>
+    <string name="option_preview">Ampliar la tecla pulsada</string>
+    <string name="option_auto_capitalize">Mayúsculas automáticas</string>
+    <string name="option_double_space">Doble espacio escribe un punto</string>
 </resources>

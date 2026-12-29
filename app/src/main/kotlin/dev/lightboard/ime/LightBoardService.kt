@@ -27,13 +27,19 @@ class LightBoardService : InputMethodService() {
     private lateinit var controller: InputController
     private var keyboard: KeyboardView? = null
     private var savedLanguage: Language? = null
+    // Kept in a field: SharedPreferences only holds listeners weakly.
+    private val preferenceListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key != KEY_LANGUAGE) {
+            loadPreferences()
+            render(controller.state)
+        }
+    }
     private var currentField: Triple<Int, Int, Int>? = null
 
     override fun onCreate() {
         super.onCreate()
         prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         store = PreferenceStore(prefs)
-        loadPreferences()
         repository = LayoutRepository(assets)
         val stored = prefs.getString(KEY_LANGUAGE, null)?.let { tag -> Language.entries.firstOrNull { it.tag == tag } }
         val initial = stored ?: if (Locale.getDefault().language == "es") Language.ES else Language.EN
@@ -43,6 +49,13 @@ class LightBoardService : InputMethodService() {
             SystemClock::uptimeMillis,
         ) { state -> onStateChanged(state) }
         savedLanguage = initial
+        loadPreferences()
+        prefs.registerOnSharedPreferenceChangeListener(preferenceListener)
+    }
+
+    override fun onDestroy() {
+        prefs.unregisterOnSharedPreferenceChangeListener(preferenceListener)
+        super.onDestroy()
     }
 
     override fun onCreateInputView(): View {
@@ -72,8 +85,6 @@ class LightBoardService : InputMethodService() {
         super.onStartInputView(info, restarting)
         loadPreferences()
         val input = info ?: return
-        controller.autoCapitalize = preferences.autoCapitalize
-        controller.doubleSpacePeriod = preferences.doubleSpacePeriod && !isPassword(input.inputType)
         // Apps restart input on the same field when they rewrite its text; shift and page must survive.
         val field = Triple(input.inputType, input.imeOptions, input.fieldId)
         if (!restarting || field != currentField) {
@@ -113,6 +124,9 @@ class LightBoardService : InputMethodService() {
         preferences = store.load()
         val night = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
         theme = keyboardTheme(this, preferences, night == Configuration.UI_MODE_NIGHT_YES)
+        controller.autoCapitalize = preferences.autoCapitalize
+        controller.doubleSpacePeriod =
+            preferences.doubleSpacePeriod && !isPassword(currentInputEditorInfo?.inputType ?: 0)
     }
 
     private fun onStateChanged(state: KeyboardState) {
@@ -149,8 +163,8 @@ class LightBoardService : InputMethodService() {
         getSystemService(InputMethodManager::class.java).showInputMethodPicker()
     }
 
-    private companion object {
+    companion object {
         const val PREFS = "lightboard"
-        const val KEY_LANGUAGE = "language"
+        private const val KEY_LANGUAGE = "language"
     }
 }
