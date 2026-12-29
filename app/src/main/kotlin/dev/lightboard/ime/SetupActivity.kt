@@ -20,7 +20,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
@@ -28,7 +27,6 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,6 +35,7 @@ import androidx.compose.ui.unit.dp
 
 class SetupActivity : ComponentActivity() {
     private var step by mutableStateOf(SetupStep.ENABLE)
+    private val store by lazy { PreferenceStore(getSharedPreferences(LightBoardService.PREFS, MODE_PRIVATE)) }
     private val imeId by lazy { ComponentName(this, LightBoardService::class.java).flattenToString() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -45,7 +44,7 @@ class SetupActivity : ComponentActivity() {
         setContent {
             MaterialTheme(if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()) {
                 Surface(modifier = Modifier.fillMaxSize()) {
-                    SetupScreen(
+                    if (step == SetupStep.DONE) SettingsScreen(store) else SetupScreen(
                         step = step,
                         onEnable = { startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) },
                         onSelect = { getSystemService(InputMethodManager::class.java).showInputMethodPicker() },
@@ -89,16 +88,7 @@ private fun SetupScreen(step: SetupStep, onEnable: () -> Unit, onSelect: () -> U
                 Spacer(Modifier.height(24.dp))
                 Button(onClick = onSelect) { Text(stringResource(R.string.setup_select_button)) }
             }
-            SetupStep.DONE -> {
-                Text(stringResource(R.string.setup_done_body))
-                Spacer(Modifier.height(24.dp))
-                var sample by remember { mutableStateOf("") }
-                OutlinedTextField(
-                    value = sample,
-                    onValueChange = { sample = it },
-                    label = { Text(stringResource(R.string.setup_try_label)) },
-                )
-            }
+            SetupStep.DONE -> Unit // the settings take over
         }
     }
 }
