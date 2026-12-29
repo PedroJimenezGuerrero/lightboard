@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One accessibility action per long-press option. -->
+<resources>
+    <item type="id" name="popup_option_0" />
+    <item type="id" name="popup_option_1" />
+    <item type="id" name="popup_option_2" />
+    <item type="id" name="popup_option_3" />
+    <item type="id" name="popup_option_4" />
+    <item type="id" name="popup_option_5" />
+    <item type="id" name="popup_option_6" />
+    <item type="id" name="popup_option_7" />
+</resources>

@@ -3,6 +3,7 @@ package dev.lightboard.keyboard
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View.MeasureSpec
+import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -15,16 +16,18 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class KeyboardViewTest {
     private val actions = mutableListOf<KeyAction>()
+    private var shifts = 0
 
-    private fun onView(shift: ShiftState = ShiftState.OFF, block: (KeyboardView) -> Unit) {
+    private fun onView(shift: ShiftState = ShiftState.OFF, layout: KeyboardLayout = LayoutParser.parse("t", "a b"),
+        block: (KeyboardView) -> Unit) {
         InstrumentationRegistry.getInstrumentation().runOnMainSync {
             val view = KeyboardView(ApplicationProvider.getApplicationContext())
             view.listener = object : KeyboardView.Listener {
                 override fun onAction(action: KeyAction) { actions.add(action) }
-                override fun onShiftDown(timeMs: Long) = Unit
+                override fun onShiftDown(timeMs: Long) { shifts++ }
                 override fun onShiftUp() = Unit
             }
-            view.render(LayoutParser.parse("t", "a b"), shift, EnterKind.NEW_LINE, "", Locale.ENGLISH,
+            view.render(layout, shift, EnterKind.NEW_LINE, "Español", Locale.ENGLISH,
                 KeyboardTheme.LIGHT)
             view.measure(
                 MeasureSpec.makeMeasureSpec(1080, MeasureSpec.EXACTLY),
@@ -78,5 +81,44 @@ class KeyboardViewTest {
             it.touch(MotionEvent.ACTION_UP, 200f)
         }
         assertEquals(listOf<KeyAction>(Text("A")), actions)
+    }
+
+    // TalkBack
+    private val everyKind = LayoutParser.parse("t",
+        "a b\n{shift} {delete} {enter}\n{space} {language} {symbols} {symbols_shift} {letters}",
+        mapOf("a" to listOf("á", "à")))
+
+    private fun KeyboardView.nodes(): List<AccessibilityNodeInfo> = List(10) {
+        requireNotNull(accessibilityNodeProvider?.createAccessibilityNodeInfo(it)) { "no node for key $it" }
+    }
+
+    @Test fun everyKeyHasItsOwnName() = onView(layout = everyKind) { view ->
+        val names = view.nodes().map { it.contentDescription?.toString().orEmpty() }
+        assertEquals("$names", 10, names.filter { it.isNotBlank() }.toSet().size)
+        assertEquals("a", names[0])
+        assertEquals(true, view.nodes().all { it.isClickable })
+    }
+
+    @Test fun shiftedKeysAreNamedInUpperCase() = onView(ShiftState.ON, everyKind) { view ->
+        assertEquals("A", view.nodes()[0].contentDescription)
+    }
+
+    @Test fun accessibilityClickPressesTheKey() {
+        onView(layout = everyKind) { view ->
+            for (key in listOf(0, 2, 3)) {
+                view.accessibilityNodeProvider!!.performAction(key, AccessibilityNodeInfo.ACTION_CLICK, null)
+            }
+        }
+        assertEquals(listOf(Text("a"), KeyAction.Delete), actions)
+        assertEquals(1, shifts)
+    }
+
+    /** Without this, nobody using TalkBack could write an accent. */
+    @Test fun longPressOptionsAreOfferedAsActions() {
+        onView(layout = everyKind) { view ->
+            val option = view.nodes()[0].actionList.first { it.label == "à" }
+            view.accessibilityNodeProvider!!.performAction(0, option.id, null)
+        }
+        assertEquals(listOf<KeyAction>(Text("à")), actions)
     }
 }

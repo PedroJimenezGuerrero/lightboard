@@ -13,6 +13,7 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.widget.PopupWindow
+import androidx.core.view.ViewCompat
 import java.util.Locale
 
 /** Draws one keyboard page and reports what the fingers do. Bottom padding is left empty. */
@@ -139,10 +140,61 @@ class KeyboardView(context: Context) : View(context) {
         this.theme = theme
         // Rebuilding the geometry cancels the fingers, so shift alone must not do it.
         if (layoutChanged) buildGeometry() else buildLabels()
+        accessibility.invalidateRoot() // does nothing unless a screen reader is on
         invalidate()
     }
 
     fun cancelTouches() = tracker.cancelAll()
+
+    // What TalkBack sees and does.
+    private val accessibility = KeyAccessibility(this).also { ViewCompat.setAccessibilityDelegate(this, it) }
+
+    internal val placedKeys: List<PlacedKey> get() = geometry?.keys.orEmpty()
+
+    internal fun keyIndexAt(x: Float, y: Float): Int? = geometry?.let { it.keys.indexOf(it.keyAt(x, y)) }
+
+    internal fun optionsOf(placed: PlacedKey): List<String> = placed.key.popups.map { it.shifted(shift, locale) }
+
+    internal fun press(placed: PlacedKey) {
+        val x = (placed.left + placed.right) / 2
+        val y = (placed.top + placed.bottom) / 2
+        tracker.down(ACCESSIBILITY_POINTER, x, y)
+        tracker.up(ACCESSIBILITY_POINTER, x, y)
+    }
+
+    internal fun typeOption(option: String) {
+        listener?.onAction(KeyAction.Text(option.shifted(shift, locale)))
+    }
+
+    internal fun spokenName(action: KeyAction): String = when (action) {
+        is KeyAction.Text -> action.value.shifted(shift, locale)
+        KeyAction.Space -> resources.getString(R.string.key_space, spaceLabel)
+        KeyAction.Shift -> resources.getString(when (shift) {
+            ShiftState.OFF -> R.string.key_shift
+            ShiftState.ON -> R.string.key_shift_on
+            ShiftState.LOCKED -> R.string.key_shift_lock
+        })
+        KeyAction.Delete -> resources.getString(R.string.key_delete)
+        KeyAction.NextLanguage -> resources.getString(R.string.key_language)
+        is KeyAction.SwitchPage -> resources.getString(when (action.page) {
+            Page.SYMBOLS -> R.string.key_symbols
+            Page.SYMBOLS_SHIFT -> R.string.key_symbols_shift
+            else -> R.string.key_letters
+        })
+        KeyAction.Enter -> resources.getString(when (enter) {
+            EnterKind.NEW_LINE -> R.string.key_enter
+            EnterKind.GO -> R.string.key_go
+            EnterKind.SEARCH -> R.string.key_search
+            EnterKind.SEND -> R.string.key_send
+            EnterKind.NEXT -> R.string.key_next
+            EnterKind.PREVIOUS -> R.string.key_previous
+            EnterKind.DONE -> R.string.key_done
+        })
+        else -> "" // gestures and the picker are not keys
+    }
+
+    override fun dispatchHoverEvent(event: MotionEvent): Boolean =
+        accessibility.dispatchHoverEvent(event) || super.dispatchHoverEvent(event)
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val rows = rowCount * (ROW_DP * density * heightPercent / 100).toInt()
@@ -312,7 +364,7 @@ class KeyboardView(context: Context) : View(context) {
             this, Gravity.NO_GRAVITY, origin[0] + x.toInt(), origin[1] + key.top.toInt() - height)
     }
 
-    @SuppressLint("ClickableViewAccessibility") // TalkBack support arrives in 0.2
+    @SuppressLint("ClickableViewAccessibility") // KeyAccessibility offers every key as a button
     override fun onTouchEvent(event: MotionEvent): Boolean {
         val index = event.actionIndex
         val id = event.getPointerId(index)
@@ -342,6 +394,7 @@ class KeyboardView(context: Context) : View(context) {
     private companion object {
         const val ROW_DP = 54
         const val GAP_DP = 3
+        const val ACCESSIBILITY_POINTER = -1 // real fingers start at 0
         const val STRIP_LINGER_MS = 500L
         const val PREVIEW_LINGER_MS = 70L
     }
